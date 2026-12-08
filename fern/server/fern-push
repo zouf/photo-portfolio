@@ -1,0 +1,11 @@
+#!/bin/bash
+CONF=/root/.config/rclone/rclone.conf
+[ -s "$CONF" ] || exit 0                       # rclone not connected yet
+# When an upload from the NVR fails (a full disk, a dropped connection) it leaves an empty or cut-off file.
+# A whole 4K snapshot is 0.5-1.5 MB, so anything under 50 KB and untouched for 2 minutes is junk:
+# delete it here instead of sending it to Drive, where it can't be shown or checked.
+find /srv/nvr/upload -type f -name '*.jpg' -mmin +2 -size -50k -delete
+rclone move /srv/nvr/upload "gdrive:Fern Cameras" \
+  --config "$CONF" --min-age 30s --transfers 4 --log-level NOTICE
+# tidy empty dated folders the NVR left behind more than an hour ago
+find /srv/nvr/upload -mindepth 1 -type d -empty -mmin +60 -delete

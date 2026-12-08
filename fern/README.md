@@ -8,7 +8,7 @@ Sheet. Rain, snow, wind in the trees, glare and lights are skipped. The page rea
 and shows photos straight from Google's image servers.
 
 ```
-Recorder (NVR) ──motion JPEGs──▶ Google Drive (camera folder, owner-only)
+Recorder (NVR) ──SFTP──▶ fern-sftp (GCE VM) ──rclone move, every minute──▶ Google Drive (camera folder, owner-only)
                                       │  every 5 min, Apps Script (fern/apps-script/Code.gs)
                                       ▼
                      Claude Haiku: animal / person / vehicle moving / nothing (+ where to look)
@@ -26,6 +26,7 @@ Recorder (NVR) ──motion JPEGs──▶ Google Drive (camera folder, owner-on
 | The page | `public/fern/index.html` in this repo (one file: HTML, CSS, JS). Served by the Astro build, Firebase project `photo-portfolio-88316` |
 | Server (checker, Claude call, data) | `fern/apps-script/Code.gs`, pushed with clasp. Script ID in `fern/.clasp.json` |
 | Web app address | `https://script.google.com/macros/s/AKfycbxjQr69fVUzga3ChN2G7yvcmzzFeYbMgPNbL2wzamqOzEGKKED8JqIj_mcQnDxLCWSd/exec` (deployment kept fixed with `clasp deploy -i`) |
+| Upload server | GCE VM `fern-sftp` (project `zouf-dev`, zone `us-east1-b`, Debian 12, 60 GB disk). The NVR sends snapshots by SFTP to `/srv/nvr/upload`; the `fern-push.timer` runs `/usr/local/bin/fern-push` (a copy is in `fern/server/`) every minute, which deletes empty and cut-off files and `rclone move`s the rest to Drive `Fern Cameras` |
 | Data | Google Sheet "Animals at Fern – data" in the owner's Drive (its ID is the `SHEET_ID` script property) |
 | Photos | Drive folder `CONFIG.CAMERA_FOLDER_ID` (owner-only; photos of listed visits are shared "anyone with the link") |
 | Secrets and state | Apps Script > Project Settings > Script properties (below). Nothing secret is in this repo |
@@ -80,6 +81,7 @@ Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reach
 | `LATEST`, `LAST_GOOD`, `FRAME_BYTES`, `SHARED_RECENT` | Each camera's newest pictures for the Latest windows |
 | `LAST_VERDICT` | What the check made of each camera's latest motion |
 | `WEATHER`, `WEATHER_TRIED` | Open-Meteo weather for the cartoon, refreshed every 15 min |
+| `JUNK_TRASHED`, `JUNK_CLEAN_DAYS` | How many empty or cut-off uploads `cleanJunk_` moved to the Drive trash; day folders already clean |
 | `REREVIEW`, `REREVIEW_KEYS_<version>` | Progress of a re-check of saved visits |
 | `VISITOR_BACKFILL`, `VISITOR_BACKFILL_KEYS` | One-off backfill of people and vehicles |
 
@@ -134,6 +136,15 @@ The page shows the last data it got (`localStorage` `fern-data`) at once, then r
 - The recorder uploads hours late (a day, on Dec 7) and out of order, and sometimes uploads empty or half-written
   files. Camera windows only use pictures of at least `WINDOW_MIN_BYTES` (100 KB; a whole one is 0.7-1.5 MB) and
   fall back to earlier frames (`goodLatest_`, the page's `showFirst`/`cutOff`).
+- Empty and cut-off uploads (under 100 KB) can't be checked, so `cleanJunk_` moves them to the Drive trash, up to
+  1,000 a run, once the check is past them. Dud visits' pictures are trashed when they're checked. Drive empties its
+  trash after 30 days.
+- **Where uploads get slow:** Drive accepts roughly 2 new files a second, so the VM's queue grows whenever the
+  cameras make more than that (5 cameras at 1 snapshot a second on a windy night made it a day late on Dec 7).
+  Keep the NVR's snapshot interval at 3 s (Camera > Encode > Snapshot, quality 3) and motion detection masked
+  (Alarm > Video Detection > Motion Detection > Area: trees and shrubs cleared, sensitivity ~40, threshold 6-12).
+  Check the queue: `gcloud compute ssh fern-sftp --zone us-east1-b --command "sudo find /srv/nvr/upload -type f | wc -l; df -h /"`.
+  A full VM disk makes the NVR leave empty and cut-off files (the disk was grown from 30 to 60 GB on Dec 8).
 - The Checked tab's `seen` column is Claude's one line about each visit, so a `dud` can be checked from the sheet.
 - Google allows 20,000 fetches a day; dud photos are trashed 100 per fetch to stay under it.
 - The Anthropic key was pasted into a chat once; rotate it.

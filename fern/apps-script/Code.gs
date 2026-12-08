@@ -39,6 +39,7 @@ const CONFIG = {
   EVENT_GAP_MINUTES: 20,        // on the page, visits from one camera of the same kind (Deer, Vehicles)
                                 // less than this apart show as one event
   MIN_PHOTO_BYTES: 1000,        // the recorder sometimes uploads empty files; those are skipped
+  JUNK_PER_RUN: 1000,           // empty and cut-off uploads moved to the Drive trash per run (100 per fetch)
   WINDOW_MIN_BYTES: 100000,     // camera windows: a whole picture is 0.7-1.5 MB; smaller ones were cut off mid-upload
   SETTLE_SECONDS: 120,          // wait until a burst has finished uploading
   FIRST_RUN_LOOKBACK_HOURS: 24, // how far back the very first run looks
@@ -167,8 +168,51 @@ function catchUp_(started) {
     if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) rereviewSightings_(sightings, started);
     if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) recheckNoImage_(checked, sightings, started);
     if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) backfillVisitors_(checked, sightings, started);
+    if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) cleanJunk_(sightings, started);
   } catch (err) {
     console.warn('Catch-up stopped early: ' + err.message);
+  }
+}
+
+/**
+ * The recorder uploads lots of empty (0-byte) and cut-off files. Nothing can be checked in them, so they were never
+ * trashed with the duds and piled up in Drive. This moves them to the Drive trash (restorable for 30 days), up to
+ * JUNK_PER_RUN a run. It leaves the last hour's uploads to the check and never touches a saved visit's pictures.
+ * Day folders older than 3 days that come up clean are remembered (JUNK_CLEAN_DAYS) and not listed again.
+ */
+function cleanJunk_(sightings, started) {
+  const props = PropertiesService.getScriptProperties();
+  // only what the check is past: an hour old, and before CURSOR (which can sit behind while a burst arrives)
+  const hourAgo = new Date(Date.now() - 3600e3).toISOString(), cursor = props.getProperty('CURSOR') || hourAgo;
+  const before = cursor < hourAgo ? cursor : hourAgo;
+  const old = Utilities.formatDate(new Date(Date.now() - 3 * 86400e3), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const clean = new Set(JSON.parse(props.getProperty('JUNK_CLEAN_DAYS') || '[]'));
+  const keep = new Set();
+  const n = sightings.getLastRow() - 1;
+  if (n > 0) sightings.getRange(2, 1, n, 9).getValues().forEach(r => {
+    keep.add(String(r[0]));
+    String(r[8]).split(/\s+/).forEach(id => id && keep.add(id));
+  });
+  const days = listAll_({
+    q: `'${CONFIG.CAMERA_FOLDER_ID}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: 'nextPageToken, files(id, name)',
+  }).filter(f => !clean.has(f.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
+  let left = CONFIG.JUNK_PER_RUN, total = 0;
+  for (const day of days) {
+    if (left <= 0 || Date.now() - started > CONFIG.MAX_RUN_MS) break;
+    const junk = listAll_({
+      q: `'${day.id}' in parents and name contains 'NVR_' and trashed = false and createdTime < '${before}'`,
+      fields: 'nextPageToken, files(id, size)',
+    }).filter(f => Number(f.size || 0) < CONFIG.WINDOW_MIN_BYTES && !keep.has(f.id));
+    const now = junk.slice(0, left);
+    if (now.length) total += trashPhotos_(now);
+    left -= now.length;
+    if (junk.length === now.length && day.name < old) clean.add(day.name);
+  }
+  props.setProperty('JUNK_CLEAN_DAYS', JSON.stringify(Array.from(clean)));
+  if (total) {
+    props.setProperty('JUNK_TRASHED', String(Number(props.getProperty('JUNK_TRASHED') || 0) + total));
+    console.log(`Moved ${total} empty or cut-off uploads to the Drive trash`);
   }
 }
 

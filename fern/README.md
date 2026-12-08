@@ -157,3 +157,9 @@ The page shows the last data it got (`localStorage` `fern-data`) at once, then r
 - The Checked tab's `seen` column is Claude's one line about each visit, so a `dud` can be checked from the sheet.
 - Google allows 20,000 fetches a day; dud photos are trashed 100 per fetch to stay under it.
 - The Anthropic key was pasted into a chat once; rotate it.
+
+## Ideas for later
+
+- **The cartoon should show more of what is really happening at Fern**, not only the weather: for example what the
+  cameras saw today (`renderScene(d.weather, today)` in the page already gets today's visits). Asked for Dec 8; Matt
+  wants to refine the idea before anything is built.

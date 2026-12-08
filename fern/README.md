@@ -75,7 +75,8 @@ Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reach
 | `VIEWERS` | Names and private codes (above) |
 | `SHEET_ID` | The data sheet |
 | `PHOTO_SECRET` | Older photo-link signing secret |
-| `CURSOR` | Newest Drive upload already looked at (also shown as "the recorder last sent pictures…") |
+| `CURSOR` | Where the next check starts listing Drive (held back while a burst is still arriving) |
+| `LAST_UPLOAD` | Newest Drive upload seen ("the recorder last sent pictures…" on the page) |
 | `LATEST`, `LAST_GOOD`, `FRAME_BYTES`, `SHARED_RECENT` | Each camera's newest pictures for the Latest windows |
 | `LAST_VERDICT` | What the check made of each camera's latest motion |
 | `WEATHER`, `WEATHER_TRIED` | Open-Meteo weather for the cartoon, refreshed every 15 min |
@@ -130,7 +131,9 @@ The page shows the last data it got (`localStorage` `fern-data`) at once, then r
 
 ## Known issues
 
-- The recorder uploads hours late and sometimes uploads empty or half-written files; camera windows fall back to
-  earlier frames (`goodLatest_`, the page's `showFirst`/`cutOff`).
+- The recorder uploads hours late (a day, on Dec 7) and out of order, and sometimes uploads empty or half-written
+  files. Camera windows only use pictures of at least `WINDOW_MIN_BYTES` (100 KB; a whole one is 0.7-1.5 MB) and
+  fall back to earlier frames (`goodLatest_`, the page's `showFirst`/`cutOff`).
+- The Checked tab's `seen` column is Claude's one line about each visit, so a `dud` can be checked from the sheet.
 - Google allows 20,000 fetches a day; dud photos are trashed 100 per fetch to stay under it.
 - The Anthropic key was pasted into a chat once; rotate it.

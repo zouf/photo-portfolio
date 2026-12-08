@@ -39,6 +39,7 @@ const CONFIG = {
   EVENT_GAP_MINUTES: 20,        // on the page, visits from one camera of the same kind (Deer, Vehicles)
                                 // less than this apart show as one event
   MIN_PHOTO_BYTES: 1000,        // the recorder sometimes uploads empty files; those are skipped
+  WINDOW_MIN_BYTES: 100000,     // camera windows: a whole picture is 0.7-1.5 MB; smaller ones were cut off mid-upload
   SETTLE_SECONDS: 120,          // wait until a burst has finished uploading
   FIRST_RUN_LOOKBACK_HOURS: 24, // how far back the very first run looks
   MAX_FRAMES_SAVED: 30,         // frames kept per visit for the flipbook
@@ -68,7 +69,8 @@ const BY_HAND_RE_ = /^(true|yes|x|hide|wrong)$/i;
 const FEEDBACK_HEADERS = ['logged_at', 'photo_id', 'taken_at', 'camera', 'kind', 'label', 'group', 'caption', 'where', 'note', 'by'];
 const SIGHTING_HEADERS = ['photo_id', 'taken_at', 'camera', 'channel', 'animal', 'group',
   'count', 'caption', 'frame_ids', 'hidden', 'found_at', 'kind', 'shared', 'where'];
-const CHECKED_HEADERS = ['visit_key', 'taken_at', 'camera', 'result', 'checked_at', 'photos', 'trashed'];
+// seen: what Claude said was in the pictures, so a 'dud' can be checked from the sheet
+const CHECKED_HEADERS = ['visit_key', 'taken_at', 'camera', 'result', 'checked_at', 'photos', 'trashed', 'seen'];
 const PHOTO_SIZES = [320, 640, 1024, 1600, 3840]; // 3840 = full detail for zooming
 
 /* ----------------------------------------------------------------- setup -- */
@@ -115,6 +117,8 @@ function lookForVisits_(started) {
   const files = listPhotosSince_(cursor);
   if (!files.length) { catchUp_(started); return; } // nothing new: still do the catch-up work
   rememberLatestPerCamera_(files);
+  const newest = new Date(Math.max.apply(null, files.map(f => Date.parse(f.createdTime)))).toISOString();
+  if (newest > (props.getProperty('LAST_UPLOAD') || '')) props.setProperty('LAST_UPLOAD', newest);
 
   const visits = groupIntoVisits_(files);
   const now = Date.now();
@@ -137,7 +141,7 @@ function lookForVisits_(started) {
       const trashed = outcome === 'dud' && CONFIG.TRASH_DUDS ? trashPhotos_(visit.frames) : 0;
       // Saved right away, so a run that Apps Script cuts off never loses or repeats work.
       appendTextRow_(checked, [visit.key, visit.frames[0].takenAt, cameraName_(visit.ch), outcome,
-        new Date().toISOString(), String(visit.frames.length), String(trashed)]);
+        new Date().toISOString(), String(visit.frames.length), String(trashed), clip_((result && result.seen) || '', 300)]);
       done.add(visit.key);
       noteVerdict_(visit, outcome, result);
     }
@@ -219,9 +223,10 @@ function recheckNoImage_(checked, sightings, started) {
     const key = String(vals[i][0]);
     const m = /^ch(\d+)-(\d{4}-\d\d-\d\d)T/.exec(key);
     const visit = m && findVisit_(Number(m[1]), m[2], key, memo);
-    let outcome = 'photos gone', trashed = 0;
+    let outcome = 'photos gone', trashed = 0, seen = '';
     if (visit) {
       const result = lookAtVisit_(visit); // stops the run if fetching is still used up
+      seen = clip_((result && result.seen) || '', 300);
       outcome = !result ? 'no image again' : result.animal ? 'animal'
         : result.refused ? 'declined' : result.person_or_vehicle ? 'person/vehicle' : 'dud';
       if (outcome === 'animal' || (outcome === 'person/vehicle' && CONFIG.RECORD_VISITORS)) {
@@ -231,6 +236,7 @@ function recheckNoImage_(checked, sightings, started) {
     }
     checked.getRange(start + i, 4).setValue(outcome);
     checked.getRange(start + i, 7).setValue(String(trashed));
+    if (seen) checked.getRange(start + i, 8).setValue(seen);
   }
 }
 
@@ -687,10 +693,16 @@ function goodLatest_(props) {
     }
     return known[id];
   };
+  const whole = id => id && bytes(id) >= CONFIG.WINDOW_MIN_BYTES;
+  // drop kept pictures that turn out to be cut-off uploads (kept before WINDOW_MIN_BYTES)
+  Object.keys(good).forEach(ch => {
+    const ok = (good[ch].recent || [[good[ch].id, good[ch].takenAt]]).filter(r => whole(r[0]));
+    if (!ok.length) delete good[ch];
+    else good[ch] = { id: ok[ok.length - 1][0], takenAt: ok[ok.length - 1][1], recent: ok };
+  });
   Object.keys(latest).forEach(ch => {
     const L = latest[ch];
-    const recent = (L.recent && L.recent.length ? L.recent : [[L.id, L.takenAt]])
-      .filter(r => r[0] && bytes(r[0]) >= CONFIG.MIN_PHOTO_BYTES);
+    const recent = (L.recent && L.recent.length ? L.recent : [[L.id, L.takenAt]]).filter(r => whole(r[0]));
     const last = recent[recent.length - 1];
     if (last && (!good[ch] || last[1] >= good[ch].takenAt)) good[ch] = { id: last[0], takenAt: last[1], recent };
   });
@@ -700,7 +712,7 @@ function goodLatest_(props) {
     try {
       const files = Drive.Files.list({ q: `name contains 'NVR_ch${ch}_' and mimeType = 'image/jpeg' and trashed = false`,
         orderBy: 'createdTime desc', pageSize: 1000, fields: 'files(id, name, size)' }).files || []; // the newest are often empty uploads
-      const ok = files.filter(hasPicture_).map(f => Object.assign(f, parsePhotoName_(f.name)))
+      const ok = files.filter(f => Number(f.size) >= CONFIG.WINDOW_MIN_BYTES).map(f => Object.assign(f, parsePhotoName_(f.name)))
         .filter(f => String(f.ch) === String(ch)).sort((x, y) => y.time - x.time).slice(0, 5).reverse();
       if (ok.length) {
         const last = ok[ok.length - 1];
@@ -764,7 +776,9 @@ function dashboardData_(rows, checked, latest, sharedRecent) {
       check: vd && at >= vd.from && at <= vd.to ? { outcome: vd.outcome, seen: vd.seen, where: vd.where } : undefined,
     };
   }).filter(c => sharedRecent.has(c.photo));
-  const syncedAt = PropertiesService.getScriptProperties().getProperty('CURSOR') || '';
+  // the newest upload seen (CURSOR can sit behind it while a long burst is still arriving)
+  const P = PropertiesService.getScriptProperties();
+  const syncedAt = P.getProperty('LAST_UPLOAD') || P.getProperty('CURSOR') || '';
   return { sightings: events, cameras, summary: summary_(shown, checked), weather: weather_(), syncedAt, now: new Date().toISOString() };
 }
 

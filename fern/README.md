@@ -81,6 +81,7 @@ Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reach
 | `LATEST`, `LAST_GOOD`, `FRAME_BYTES`, `SHARED_RECENT` | Each camera's newest pictures for the Latest windows |
 | `LAST_VERDICT` | What the check made of each camera's latest motion |
 | `WEATHER`, `WEATHER_TRIED` | Open-Meteo weather for the cartoon, refreshed every 15 min |
+| `WEATHER_HOURS` | Fern's weather by the hour (last 4 days and today) with sunrise and sunset, for the prompt; refreshed every 30 min |
 | `JUNK_TRASHED`, `JUNK_CLEAN_DAYS` | How many empty or cut-off uploads `cleanJunk_` moved to the Drive trash; day folders already clean |
 | `REREVIEW`, `REREVIEW_KEYS_<version>` | Progress of a re-check of saved visits |
 | `VISITOR_BACKFILL`, `VISITOR_BACKFILL_KEYS` | One-off backfill of people and vehicles |
@@ -102,6 +103,11 @@ A wrong or missing code gets "This link has been turned off" (JSON) or a "needs 
 ## The classifier
 
 - `classifierPrompt_()` and `VERDICT_SCHEMA` in Code.gs. Model: `CONFIG.MODEL` (Haiku), 3 frames per visit.
+- Each alert's prompt says when it was taken, whether it was dark (so the camera was in black-and-white night vision),
+  and that hour's weather: sky, temperature, gusts, whether rain or snow was falling, snow on the ground (`conditions_()`,
+  from `WEATHER_HOURS`). Haiku may only call specks rain or snow when the weather says it was falling (added Dec 8, after
+  it described "snowy shrubs" on a clear night with no snow on the ground).
+- The About page shows the prompt word for word (`prompt` in the data, from `aboutPrompt_()`).
 - Rain, snow, wind in trees, shadows, glare and lights in one place never count. Vehicles count when they drive in,
   out or through anywhere in the picture (Poppy, next door, moves his Silverado 1500 and black 2500 at the far end
   of the driveway). `where` tells you where to look; `STILL_WORDS_` drops a vehicle described as parked.

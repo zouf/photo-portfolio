@@ -112,6 +112,7 @@ function checkForAnimals() {
 function lookForVisits_(started) {
   const props = PropertiesService.getScriptProperties();
   refreshWeather_(props);
+  refreshWeatherHours_(props);
   const cursor = props.getProperty('CURSOR') ||
     new Date(Date.now() - CONFIG.FIRST_RUN_LOOKBACK_HOURS * 3600e3).toISOString();
 
@@ -306,7 +307,7 @@ function rereviewSightings_(sightings, started, log) {
     if (text_(r[10]) > REREVIEW_CUTOFF_) { done.add(id); continue; } // saved under the current prompt
     if (Date.now() - started > CONFIG.MAX_RUN_MS) return;              // the rest on a later run
     const ids = String(r[8]).split(/\s+/).filter(Boolean);
-    const v = lookAtVisit_({ ch: Number(r[3]), frames: (ids.length ? ids : [id]).map(x => ({ id: x, takenAt: '' })) });
+    const v = lookAtVisit_({ ch: Number(r[3]), frames: (ids.length ? ids : [id]).map(x => ({ id: x, takenAt: text_(r[1]) })) });
     const keep = v && (String(r[11]) === 'visitor' ? v.person_or_vehicle : v.animal);
     const was = String(r[9]).trim() === 'hidden';
     if (log) log.push(`${text_(r[1])} ${r[4]}: ${!v ? 'no pictures' : keep ? 'shown' : 'hidden'} (${v ? v.seen : ''})`);
@@ -502,7 +503,7 @@ function lookAtVisit_(visit) {
   // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
   if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
   if (!images.length) return null;
-  const verdict = askClaude_(images, cameraName_(visit.ch));
+  const verdict = askClaude_(images, cameraName_(visit.ch), conditions_(images[0].frame.takenAt));
   const best = Math.max(0, Math.min(images.length - 1, Number(verdict.best_frame) || 0));
   verdict.bestFrame = images[best].frame;
   return verdict;
@@ -532,7 +533,7 @@ const VERDICT_SCHEMA = {
   additionalProperties: false,
 };
 
-function askClaude_(images, camera) {
+function askClaude_(images, camera, conditions) {
   const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   if (!key) throw new Error('Missing ANTHROPIC_API_KEY script property.');
 
@@ -541,7 +542,7 @@ function askClaude_(images, camera) {
     content.push({ type: 'text', text: `Frame ${i}:` });
     content.push({ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } });
   });
-  content.push({ type: 'text', text: classifierPrompt_(images.length, camera) });
+  content.push({ type: 'text', text: classifierPrompt_(images.length, camera, conditions) });
 
   const body = {
     model: CONFIG.MODEL,
@@ -578,11 +579,15 @@ function askClaude_(images, camera) {
   return v;
 }
 
-/** What Haiku is asked about one alert. */
-function classifierPrompt_(n, camera) {
-  return `These ${n} frames, in time order, come from one motion alert on the "${camera}" camera at a family home in the woods. Most alerts are nothing, and these never count however much they move: rain or snow falling (bright streaks, dots or blurry blobs close to the lens, often at night), drops or flakes on the lens, trees, branches and leaves blowing in the wind, shadows and sunlight changing, night-vision noise, bugs or spider webs at the lens, lights glowing or flickering in one place. It rains and snows here often. Some frames may be cut off with a flat gray area: the recorder lost part of the picture, so ignore the gray part. Only report a real animal, person or vehicle that someone looking at the frames would plainly see. When in doubt, it is nothing.
+/** What Haiku is asked about one alert. `conditions` is conditions_(): the time, daylight and that hour's weather. */
+function classifierPrompt_(n, camera, conditions) {
+  return `These ${n} frames, in time order, come from one motion alert on the "${camera}" camera at a family home in the woods in Warwick, NY. Most alerts are nothing, and these never count however much they move: rain or snow falling, drops or flakes on the lens, trees, branches and leaves blowing in the wind, shadows and sunlight changing, night-vision noise, bugs, moths, dust or spider webs at the lens, lights glowing or flickering in one place. Some frames may be cut off with a flat gray area: the recorder lost part of the picture, so ignore the gray part. Only report a real animal, person or vehicle that someone looking at the frames would plainly see. When in doubt, it is nothing.
 
-seen: first, one plain sentence about what is actually in the frames, before deciding anything. Say so if it is rain, snow or wind.
+When these were taken, and the weather that hour (from a weather service):
+${conditions || 'Not known for this alert.'}
+Go by this. After dark the cameras switch to infrared night vision: the picture is black and white, the camera's own infrared light makes anything close to the lens (bugs, moths, dust, cobwebs, raindrops) glow white and blurry, animals' eyes can shine, and pale grass, frost and dead leaves can look like snow. Say rain or snow was falling only if the weather above says it was, and say there is snow on the ground or on plants only if the weather above says there is snow on the ground (if the weather isn't known, only if it is plain to see). Otherwise specks, dots and streaks near the lens are bugs or dust.
+
+seen: first, one plain sentence about what is actually in the frames, before deciding anything. Say so if it is rain, snow, wind or bugs at the lens.
 animal_visibility: "clear" only if an animal is plainly visible: you can see its body and shape well enough that a child looking at the picture would say "there's a deer" (or bird, fox, cat...). "unclear" for a blur, smudge, streak, glowing eyes alone, a dark shape, something tiny or mostly hidden, or anything you would have to guess at. "none" if there is no animal.
 animal: true only when animal_visibility is "clear". Lawn ornaments, toys and statues are not animals.
 person: true if a person is plainly visible: you can see their body, not just a speck or a shadow.
@@ -592,6 +597,15 @@ where: if animal, person or vehicle_moving is true, where in the picture to look
 If animal is true: best_frame is the frame number where it is easiest to see; animal_name is the most specific name you are confident in (for example "White-tailed deer", "Wild turkey", "Red fox", "Gray squirrel"); group is a short kid-friendly category (for example "Deer", "Turkey", "Fox", "Squirrel", "Bird", "Rabbit", "Bear", "Cat", "Dog"); count is how many you can see; caption is one cheerful sentence for a young child about what the animal is doing, under 20 words, no emoji.
 If animal is false but person or vehicle_moving is true: best_frame is the frame where it is easiest to see; animal_name is a short plain description (for example "Gray pickup truck", "Delivery van", "Person walking", "Mail carrier", "Two people", "Bicycle"); group is "People" if a person is the main subject, otherwise "Vehicles"; count is how many; caption is one plain sentence about what happens, under 20 words, no emoji (for example "A gray pickup truck drives up the driveway."). Describe only what is visible; do not guess who anyone is.
 Otherwise: best_frame 0, animal_name "", group "", count 0, caption "".`;
+}
+
+/** The prompt as the About page shows it, with an example of the part filled in for each alert. */
+function aboutPrompt_() {
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
+  const example = conditions_(now);
+  return { model: CONFIG.MODEL, frames: CONFIG.FRAMES_PER_VISIT,
+    text: classifierPrompt_(CONFIG.FRAMES_PER_VISIT, '<the camera\'s name>',
+      example ? '<filled in for each alert; right now it would say:>\n' + example : '<the time, daylight and that hour\'s weather>') };
 }
 
 function sightingRow_(visit, v, kind) {
@@ -823,7 +837,7 @@ function dashboardData_(rows, checked, latest, sharedRecent) {
   // the newest upload seen (CURSOR can sit behind it while a long burst is still arriving)
   const P = PropertiesService.getScriptProperties();
   const syncedAt = P.getProperty('LAST_UPLOAD') || P.getProperty('CURSOR') || '';
-  return { sightings: events, cameras, summary: summary_(shown, checked), weather: weather_(), syncedAt, now: new Date().toISOString() };
+  return { sightings: events, cameras, summary: summary_(shown, checked), weather: weather_(), prompt: aboutPrompt_(), syncedAt, now: new Date().toISOString() };
 }
 
 /**
@@ -999,6 +1013,82 @@ function refreshWeather_(props) {
   } catch (err) {
     console.warn('Weather: ' + err.message);
   }
+}
+
+/**
+ * Fern's weather by the hour for the last 4 days and today, plus sunrise and sunset, from Open-Meteo, kept in
+ * WEATHER_HOURS (refreshed every 30 minutes) so each alert can be judged knowing whether it was dark and whether
+ * rain or snow was really falling. The recorder can upload hours late, so "now" isn't enough.
+ */
+function refreshWeatherHours_(props) {
+  const last = JSON.parse(props.getProperty('WEATHER_HOURS') || 'null');
+  if (last && Date.now() - last.at < 30 * 60e3) return;
+  try {
+    const res = UrlFetchApp.fetch('https://api.open-meteo.com/v1/forecast?latitude=41.2565&longitude=-74.3599' +
+      '&hourly=weather_code,precipitation,snowfall,snow_depth,temperature_2m,wind_gusts_10m&daily=sunrise,sunset' +
+      '&past_days=4&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FNew_York',
+      { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { console.warn('Weather hours: HTTP ' + res.getResponseCode()); return; }
+    const j = JSON.parse(res.getContentText()), h = j.hourly || {}, d = j.daily || {};
+    const num = (a, k) => (a || []).map(x => x == null ? null : Math.round(x * k) / k);
+    props.setProperty('WEATHER_HOURS', JSON.stringify({ at: Date.now(),
+      time: (h.time || []).map(t => t.slice(5, 13)),            // '12-07T22'
+      code: h.weather_code, rain: num(h.precipitation, 10),      // mm in the hour before
+      snow: num(h.snowfall, 10), depth: num(h.snow_depth, 100),  // cm in the hour before; m on the ground
+      temp: num(h.temperature_2m, 1), gust: num(h.wind_gusts_10m, 1),
+      day: (d.time || []).map(t => t.slice(5)), rise: (d.sunrise || []).map(t => t.slice(11)), set: (d.sunset || []).map(t => t.slice(11)) }));
+  } catch (err) {
+    console.warn('Weather hours: ' + err.message);
+  }
+}
+
+const WMO_WORDS_ = { 0: 'clear sky', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'freezing fog',
+  51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle',
+  61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain',
+  71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'rain showers', 81: 'rain showers',
+  82: 'heavy rain showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail',
+  99: 'thunderstorm with hail' };
+
+/**
+ * A few plain lines for the prompt about when an alert was taken ('2026-12-07T22:24:37', Fern's time):
+ * the time, whether it was dark (so night vision), and that hour's weather. '' if the time is unknown.
+ */
+function conditions_(takenAt) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(takenAt || '');
+  if (!m) return '';
+  const [, y, mo, d, hh, mm] = m, mins = +hh * 60 + +mm;
+  const clock = (h, mi) => `${(h % 12) || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const date = new Date(+y, +mo - 1, +d);
+  const lines = [`Taken at ${clock(+hh, +mm)} on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][date.getDay()]}, ` +
+    `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+mo - 1]} ${+d}.`];
+  const w = JSON.parse(PropertiesService.getScriptProperties().getProperty('WEATHER_HOURS') || 'null');
+  const di = w ? w.day.indexOf(`${mo}-${d}`) : -1;
+  if (di >= 0 && w.rise[di] && w.set[di]) {
+    const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), rise = toMin(w.rise[di]), set = toMin(w.set[di]);
+    const sun = `Sunrise was at ${clock(Math.floor(rise / 60), rise % 60)} and sunset at ${clock(Math.floor(set / 60), set % 60)}`;
+    if (mins < rise - 30 || mins > set + 30) lines.push(`${sun}, so it was dark and the camera was in black-and-white infrared night vision.`);
+    else if (mins < rise + 20) lines.push(`${sun}, so it was dawn: the picture may be in color or in black-and-white night vision.`);
+    else if (mins > set - 20) lines.push(`${sun}, so it was dusk: the picture may be in color or in black-and-white night vision.`);
+    else lines.push(`${sun}, so it was daylight and the picture should be in color.`);
+  }
+  const i = w ? w.time.indexOf(`${mo}-${d}T${hh}`) : -1;
+  if (i < 0) { lines.push("The weather for that hour isn't known."); return lines.join('\n'); }
+  // each hour's rain and snow are what fell in the hour before it, so this hour's alert is between i and i + 1
+  const most = a => Math.max(Number(a[i]) || 0, Number(a[i + 1]) || 0);
+  const code = Number(w.code[i]), rainMm = most(w.rain), snowCm = most(w.snow);
+  const snowing = snowCm >= 0.1 || (code >= 71 && code <= 77) || code === 85 || code === 86;
+  const raining = !snowing && (rainMm >= 0.2 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
+  const parts = [WMO_WORDS_[code] || 'weather code ' + code];
+  if (w.temp[i] != null) parts.push(`${w.temp[i]}°F`);
+  if (w.gust[i] != null) parts.push(`wind gusts up to ${w.gust[i]} mph`);
+  lines.push(`Weather: ${parts.join(', ')}.`);
+  const inch = x => Math.max(0.1, Math.round(x * 10) / 10);
+  lines.push(snowing ? `Snow was falling (about ${inch(snowCm / 2.54)} in that hour).`
+    : raining ? `Rain was falling (about ${inch(rainMm / 25.4)} in that hour).`
+    : 'No rain or snow was falling.');
+  const depthIn = (Number(w.depth[i]) || 0) * 39.37;
+  lines.push(depthIn >= 0.5 ? `About ${Math.round(depthIn)} in of snow on the ground.` : 'No snow on the ground.');
+  return lines.join('\n');
 }
 
 const SUMMARY_DAYS = 100;

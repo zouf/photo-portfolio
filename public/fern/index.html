@@ -227,6 +227,9 @@ button.cam{padding:0;text-align:left;color:inherit;font:inherit}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 20px;max-width:60em}
 .panel p{max-width:46em;margin:0 0 8px;color:var(--soft)}
 .panel .setrow{margin:0}
+.prompt{margin:4px 0 8px}
+.prompt summary{font-weight:800;color:var(--ink);cursor:pointer;padding:6px 0}
+.prompt pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.55;color:var(--soft);max-width:46em;margin:6px 0 0;padding-left:14px;border-left:3px solid var(--line)}
 .ownertools{margin-top:14px}
 .ownertools h3{font-size:22px;margin:0 0 4px}
 .bottom{display:grid;gap:12px}
@@ -414,7 +417,9 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
       <p>The recorder at Fern uploads the cameras' motion pictures to Google Drive. Every 5 minutes a small Google
         Apps Script program sends the new ones to Claude (Anthropic's Haiku model), which picks out animals, people and
         vehicles and skips rain, snow, wind in the trees and lights. What it keeps shows up here. Claude can make
-        mistakes, and the recorder sends its pictures several hours late.</p>
+        mistakes.</p>
+      <details class="prompt" id="promptbox" hidden><summary>What Claude is asked about each alert</summary>
+        <p id="promptnote"></p><pre id="prompt"></pre></details>
       <ul class="links" id="links" hidden></ul>
     </div>
   </div></section>
@@ -594,6 +599,7 @@ function render() {
   renderCams(d.cameras);
   renderTimeline();
   renderLinks(d.links);
+  renderPrompt(d.prompt);
   renderSync(d);
 
   // Events: first the type (animals, people, vehicles), then for animals which kind
@@ -791,6 +797,14 @@ function renderSummary() {
   box.append(top, nav, head);
   if (animals.length || visitors.length) box.append(list);
   box.append(chart, foot);
+}
+
+// About: the exact words Claude gets with each alert's pictures
+function renderPrompt(p) {
+  const box = $('promptbox'); box.hidden = !(p && p.text);
+  if (box.hidden) return;
+  $('promptnote').textContent = `Every 5 minutes the check sends ${p.frames} pictures from each new motion alert to Claude (${p.model}) with these words. The part about the time and weather is filled in for each alert.`;
+  $('prompt').textContent = p.text;
 }
 
 // only the owner's private link gets these (the data file adds them for that code)

@@ -39,18 +39,31 @@ img{display:block;max-width:100%}
 .wrap{max-width:1240px;margin:0 auto}
 
 .top{background:var(--forest);color:#f3f8ee;position:relative;overflow:hidden}
-.top.band{padding-top:clamp(12px,1.6vw,18px);padding-bottom:clamp(12px,1.6vw,18px)}
+.top.band{padding-top:calc(clamp(12px,1.6vw,18px) + env(safe-area-inset-top));padding-bottom:clamp(12px,1.6vw,18px)}
 .top .wrap{display:flex;align-items:center;gap:12px 18px}
 .top .name{flex:1;min-width:0}
+/* navigation: three places, always in the same spot. In the header on wide screens, a bar at the bottom on phones */
+.tabs{display:flex;gap:4px;background:rgba(0,0,0,.18);border-radius:999px;padding:4px}
+.tabs[hidden]{display:none}
+@media(min-width:701px){.top{position:sticky;top:0;z-index:7}}
+@media(min-width:701px) and (max-width:1000px){.tabs a[data-view=settings] span,.tabs a[data-view=about] span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.tabs a{padding:8px 12px}} /* the tabs never scroll away */
+.tabs a{display:flex;align-items:center;gap:7px;color:#e6f0df;text-decoration:none;font-weight:800;font-size:16px;border-radius:999px;padding:8px 16px;min-height:24px}
+.tabs svg{width:19px;height:19px;flex:none}
+.tabs a:hover{background:rgba(255,255,255,.1)}
+.tabs a[aria-current=page]{background:var(--sun);color:var(--sunink)}
+.tabs a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media(max-width:700px){
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;border-radius:0;gap:0;padding:4px 6px calc(4px + env(safe-area-inset-bottom));
+    background:light-dark(#fff,#132419);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr)}
+  .tabs a{flex-direction:column;gap:2px;font-size:12px;padding:6px 2px;min-height:44px;justify-content:center;color:var(--soft);border-radius:12px}
+  .tabs svg{width:24px;height:24px}
+  .tabs a[aria-current=page]{background:transparent;color:var(--fern)}
+  .tabs a:hover{background:transparent}
+  body.nav{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+}
 .top .name{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap}
 .top h1{font-size:clamp(28px,3.6vw,40px);font-weight:700;letter-spacing:-.3px}
 .top p{margin:0;font-size:17px;color:#cfe3c4}
-.theme{flex:none;display:inline-flex;align-items:center;gap:8px;font:inherit;font-weight:800;font-size:14px;color:#f3f8ee;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 14px 7px 11px;cursor:pointer}
-.theme svg{width:18px;height:18px;display:block}
-@media(max-width:600px){.top .wrap{align-items:flex-start}
-  .theme{width:44px;height:44px;padding:0;justify-content:center;margin-top:-2px}.theme span{display:none}.theme svg{width:20px;height:20px}}
-.theme:hover{background:rgba(255,255,255,.18)}
-.theme:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .side{display:grid;gap:clamp(14px,1.8vw,20px);align-content:start}
 .scene{margin:0;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
 .scene svg{display:block;width:100%;height:auto}
@@ -90,20 +103,11 @@ img{display:block;max-width:100%}
 
 h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
 /* the page in three parts: Latest, Timeline, Events */
-.secnav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:8px max(3vw,14px)}
-.secnav .wrap{display:flex;gap:6px}
-.secnav a{color:var(--ink);text-decoration:none;font-weight:800;border-radius:999px;padding:7px 16px;min-height:22px}
-.secnav a:hover{background:var(--line)}
-.secnav a[aria-current=true]{background:light-dark(var(--forest),var(--sun));color:light-dark(#fff,var(--sunink))}
-.secnav a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-.part{scroll-margin-top:56px}
-.part+.part{border-top:1px solid var(--line)}
 .parthead{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;margin-bottom:clamp(12px,1.6vw,18px)}
 .parthead h2{font-size:clamp(30px,3.4vw,40px)}
 .parthead p{margin:0;color:var(--soft);font-weight:700;max-width:60ch}
-.latest{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:clamp(14px,2vw,24px);align-items:start}
 .tlwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:clamp(14px,2vw,24px);align-items:start}
-@media(max-width:960px){.latest,.tlwrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:960px){.tlwrap{grid-template-columns:minmax(0,1fr)}}
 #events .hero{margin-bottom:clamp(14px,2vw,22px)}
 @media(min-width:861px){#events .hero:has(.frame){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:24px}
   #events .hero .frame .ph{max-height:340px}
@@ -130,11 +134,20 @@ h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
 .cam.skel .t i+i{width:30%}
 @media(prefers-reduced-motion:no-preference){.skel .ph,.skel .t i{animation:breathe 1.6s ease-in-out infinite alternate}}
 @keyframes breathe{to{opacity:.45}}
-/* highlights: the newest visitors and whether the recorder is keeping up, before anything else */
-.hi{background:light-dark(#e9f2df,#122218);border-bottom:1px solid var(--line)}
-.hi .wrap{display:grid;gap:12px}
-.hi h2{font-size:clamp(24px,2.8vw,34px)}
-.hilist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+/* home: the cartoon of Fern next to the last visitor, then the cameras; details (every visit, timeline) is its own view */
+.hiwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2vw,24px);align-items:start}
+@media(max-width:860px){.hiwrap{grid-template-columns:minmax(0,1fr)}}
+.last{display:grid;gap:10px;align-content:start}
+.last .kicker{justify-self:start}
+.last .frame{border:0;padding:8px;transform:none;box-shadow:none;border:1px solid var(--line)}
+.last .frame .ph{max-height:none}
+.last h2{font-size:clamp(28px,3.2vw,40px);color:var(--fern);margin:2px 0 0}
+.last .when{margin:0;font-weight:700;color:var(--soft)}
+.last .cap{margin:0;font-size:18px;max-width:50ch}
+.last .row{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center}
+.last .more{font-weight:800;color:var(--fern)}
+.last .also{display:grid;gap:8px;margin-top:4px}
+.lastph{aspect-ratio:16/9;border-radius:16px}
 .hiitem{display:flex;gap:12px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px 8px 8px;color:var(--ink);font:inherit;min-height:80px}
 button.hiitem{cursor:pointer}
 button.hiitem:hover{border-color:var(--fern)}
@@ -150,7 +163,7 @@ button.hiitem:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .hiitem.skel{border-color:transparent}
 @media(prefers-reduced-motion:no-preference){.hiitem.skel .ph,.hiitem.skel .t i{animation:breathe 1.6s ease-in-out infinite alternate}}
 .hinone{margin:0;color:var(--soft);font-weight:700;font-size:18px}
-.sync{margin:0;font-weight:700;color:var(--soft)}
+.sync{margin:-6px 0 14px;font-weight:700;color:var(--soft)}
 .sync b{color:var(--ink)}
 .sync.late b{color:light-dark(#8a4b00,var(--sun))}
 .note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px auto;max-width:1240px;font-weight:700}
@@ -211,13 +224,18 @@ button.cam{padding:0;text-align:left;color:inherit;font:inherit}
 .ctl{display:flex;gap:10px;flex-wrap:wrap}
 .ctl button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:800;min-height:48px}
 
-footer{color:var(--soft);font-size:14px;text-align:center;padding:8px 16px 28px}
-.about{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 18px}
-.about summary{font-family:var(--display);font-weight:600;font-size:22px;cursor:pointer;min-height:36px}
-.about p{max-width:46em;margin:10px 0 4px;color:var(--soft)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 20px;max-width:60em}
+.panel p{max-width:46em;margin:0 0 8px;color:var(--soft)}
+.panel .setrow{margin:0}
+.ownertools{margin-top:14px}
+.ownertools h3{font-size:22px;margin:0 0 4px}
+.bottom{display:grid;gap:12px}
+.setrow{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.setrow span{font-weight:800}
 .links{list-style:none;margin:10px 0 2px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
 .links a{display:block;height:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:14px;padding:10px 14px;color:var(--ink);text-decoration:none;font-weight:800}
-.links a:hover,.links a:focus-visible{border-color:var(--fern)}
+.links a:hover,.links a:focus-visible,.links button:hover{border-color:var(--fern)}
+.links button{display:block;width:100%;height:100%;text-align:left;font:inherit;background:transparent;border:2px solid var(--line);border-radius:14px;padding:10px 14px;color:var(--ink);font-weight:800;cursor:pointer}
 .links small{display:block;font-weight:600;color:var(--soft);font-size:14px;margin-top:2px}
 
 /* summary: a tally sheet of who came by, for a day, a week or a month */
@@ -315,42 +333,47 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
 
 <header class="top band home">
   <div class="wrap">
-    <div class="name"><h1>Animals at Fern</h1><p id="sub">Who came to visit?</p></div>
-    <button class="theme" id="theme" type="button"></button>
+    <div class="name"><h1>Animals at Fern</h1><p id="sub" hidden></p></div>
+    <nav class="tabs" id="tabs" aria-label="Pages" hidden><a href="?view=home" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h5v-6h3v6h5V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span></a><a href="?view=visits" data-view="visits"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="4.5" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Visits</span></a><a href="?view=timeline" data-view="timeline"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Timeline</span></a><a href="?view=settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Settings</span></a><a href="?view=about" data-view="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></svg><span>About</span></a></nav>
   </div>
 </header>
 <script>
-/* dark unless light was picked; remembered on this device */
+/* appearance (Settings, at the bottom): dark unless light or the device's setting was picked; remembered here */
 (function () {
-  const b = document.getElementById('theme');
-  const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>';
   let t = 'dark'; try { t = localStorage.getItem('fern-theme') || 'dark'; } catch (e) {}
-  const set = v => { t = v; document.documentElement.style.colorScheme = v;
-    const label = v === 'dark' ? 'Light mode' : 'Dark mode';
-    b.innerHTML = (v === 'dark' ? SUN : MOON) + '<span>' + label + '</span>';
-    b.setAttribute('aria-label', 'Switch to ' + label.toLowerCase());
-    try { localStorage.setItem('fern-theme', v); } catch (e) {} };
-  set(t); b.onclick = () => set(t === 'dark' ? 'light' : 'dark');
+  const set = v => {
+    t = v; document.documentElement.style.colorScheme = v === 'device' ? 'light dark' : v;
+    document.querySelectorAll('#themeseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === v));
+    try { localStorage.setItem('fern-theme', v); } catch (e) {}
+  };
+  set(t);
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#themeseg button').forEach(b => { b.onclick = () => set(b.dataset.t); });
+    set(t);
+  });
 })();
 </script>
 
 <main class="home">
   <div id="err" class="err" hidden></div>
   <div id="note" class="note" role="status" hidden></div>
-  <section class="band hi" id="highlights" aria-labelledby="h-hi"><div class="wrap">
-    <h2 id="h-hi">Who came by</h2>
-    <div class="hilist" id="hilist" aria-busy="true"><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
-    <p class="sync" id="sync" hidden></p>
-  </div></section>
-  <nav class="secnav" aria-label="Sections"><div class="wrap">
-    <a href="#events">Events</a><a href="#timeline">Timeline</a><a href="#latest">Latest</a>
-  </div></nav>
 
+
+  <div class="view" id="view-home">
+  <section class="band" id="highlights" aria-label="Highlights"><div class="wrap hiwrap">
+    <figure class="scene" id="scene"></figure>
+    <div class="last" id="last" aria-busy="true"><div class="ph lastph"></div><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
+  </div></section>
+  <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
+    <div class="parthead"><h2 id="h-latest">Latest</h2><p>The newest pictures from each camera.</p></div>
+    <p class="sync" id="sync" hidden></p>
+    <div class="cams" id="cams" aria-busy="true"><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
+  </div></section>
+  </div>
+  <div class="view" id="view-visits" hidden>
   <section class="band part" id="events" aria-labelledby="h-events"><div class="wrap">
-    <div class="parthead"><h2 id="h-events">Events</h2>
+    <div class="parthead"><h2 id="h-events">Visits</h2>
       <p>What Claude picked out of the camera alerts: animals, people and vehicles. Rain, snow, wind and lights are left out.</p></div>
-    <div class="hero" id="hero"><p class="empty">Looking for visitors…</p></div>
     <div class="filters">
       <div class="seg types" id="types" role="group" aria-label="Type of event"></div>
       <div class="chips" id="chips" aria-label="Kind of animal"></div>
@@ -358,7 +381,8 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
     </div>
     <div id="gallery"></div>
   </div></section>
-
+  </div>
+  <div class="view" id="view-timeline" hidden>
   <section class="band part" id="timeline" aria-labelledby="h-timeline"><div class="wrap">
     <div class="parthead"><h2 id="h-timeline">Timeline</h2>
       <p>Go back day by day. Each dot is a visit: green for animals, gray for people and vehicles.</p></div>
@@ -367,25 +391,34 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
       <aside class="sum" id="sum" aria-label="Who came by"></aside>
     </div>
   </div></section>
-  <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
-    <div class="parthead"><h2 id="h-latest">Latest</h2>
-      <p>The newest pictures from each camera.</p></div>
-    <div class="latest">
-      <div class="cams" id="cams" aria-busy="true"><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
-      <figure class="scene" id="scene"></figure>
+  </div>
+  <div class="view" id="view-settings" hidden>
+  <section class="band" aria-labelledby="h-settings"><div class="wrap">
+    <div class="parthead"><h2 id="h-settings">Settings</h2><p>Saved on this device.</p></div>
+    <div class="panel">
+      <div class="setrow"><span id="lbl-theme">Appearance</span>
+        <div class="seg" id="themeseg" role="group" aria-labelledby="lbl-theme">
+          <button type="button" data-t="dark">Dark</button><button type="button" data-t="light">Light</button><button type="button" data-t="device">Match this device</button>
+        </div></div>
+    </div>
+    <div class="panel ownertools" id="ownertools" hidden>
+      <h3>Owner tools</h3>
+      <ul class="links" id="actions"></ul>
     </div>
   </div></section>
-
-  <section class="band" style="padding-top:0"><div class="wrap">
-    <details class="about" id="about"><summary>About this app</summary>
+  </div>
+  <div class="view" id="view-about" hidden>
+  <section class="band" aria-labelledby="h-about"><div class="wrap">
+    <div class="parthead"><h2 id="h-about">About</h2></div>
+    <div class="panel">
       <p>The recorder at Fern uploads the cameras' motion pictures to Google Drive. Every 5 minutes a small Google
         Apps Script program sends the new ones to Claude (Anthropic's Haiku model), which picks out animals, people and
         vehicles and skips rain, snow, wind in the trees and lights. What it keeps shows up here. Claude can make
         mistakes, and the recorder sends its pictures several hours late.</p>
       <ul class="links" id="links" hidden></ul>
-    </details>
+    </div>
   </div></section>
-  <footer>Pictures from the cameras at Fern.</footer>
+  </div>
 </main>
 
 <div class="viewer home" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Picture">
@@ -429,14 +462,15 @@ const H = new URLSearchParams(location.hash.slice(1)); // #k=<code> (never sent 
 let saved = ''; try { saved = localStorage.getItem('fern-k') || ''; } catch (e) {}
 const given = [H.get('k'), Q.get('k')].find(okKey) || '';
 const KEY = TEST ? (Q.get('nokey') ? '' : 'preview') : given || (okKey(saved) ? saved : '');
-let kept = KEY === saved;
-if (KEY && !TEST && !kept) try { localStorage.setItem('fern-k', KEY); kept = localStorage.getItem('fern-k') === KEY; } catch (e) {}
-// once remembered here, the code comes out of the address bar, so it doesn't sit in history,
-// bookmarks, screenshots or links copied from the bar
-if (!TEST && kept && (Q.has('k') || H.has('k'))) {
+if (KEY && !TEST && KEY !== saved) try { localStorage.setItem('fern-k', KEY); } catch (e) {}
+// the code rides after the # (browsers never send that part to any server, so it isn't in Firebase's or anyone's
+// logs), never in ?k=. It stays in the address on purpose: an iPhone home-screen icon keeps the address it was
+// added with and doesn't share Safari's storage, so without it the icon would open locked
+const KH = KEY && !TEST ? 'k=' + encodeURIComponent(KEY) : '';
+if (KH && (Q.has('k') || H.get('k') !== KEY)) {
   Q.delete('k'); H.delete('k');
   const qs = Q.toString(), hs = H.toString();
-  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + (hs ? '#' + hs : ''));
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + '#' + KH + (hs ? '&' + hs : ''));
 }
 // a shared visit: ?v=<photo id> (what Share sends) or #v=<photo id>
 const qv = Q.get('v') || '', hv = H.get('v') || '';
@@ -554,18 +588,13 @@ function render() {
     camchips.append(b);
   });
   const today = all.filter(s => { const t = toDate(s.takenAt); return t && dayKey(t) === dayKey(new Date()); });
-  const tv = today.filter(s => !isAnimal(s)).length;
-  $('sub').textContent = today.some(isAnimal) ? 'Who came to visit today?'
-    : tv ? 'No animals yet today, but ' + (tv === 1 ? 'someone stopped by.' : tv + ' visitors stopped by.') : 'No animals yet today. The cameras are watching!';
-
-  renderHero(all.find(isAnimal));
+  renderLast(all);
   renderScene(d.weather, today);
   renderSummary();
   renderCams(d.cameras);
   renderTimeline();
   renderLinks(d.links);
   renderSync(d);
-  renderHighlights(all);
 
   // Events: first the type (animals, people, vehicles), then for animals which kind
   const typeOf = s => isAnimal(s) ? 'Animals' : s.group === 'People' ? 'People' : 'Vehicles';
@@ -604,25 +633,37 @@ function render() {
   if (MODE === 'tv') renderTv();
 }
 
-function renderHero(s) {
-  const h = $('hero'); h.replaceChildren();
-  if (!s) {
-    const w = el('div', 'waiting');
-    w.append(el('span', 'kicker', 'Waiting for animals'), el('h2', '', 'Who will come by?'),
-      el('p', '', 'Deer, foxes, turkeys and birds visit Fern. When the cameras see one, it shows up right here.'));
-    h.append(w); return;
+/* the highlight: the last visitor, big, and the two before it */
+function renderLast(all) {
+  const box = $('last'); box.replaceChildren(); box.removeAttribute('aria-busy');
+  const s = all[0];
+  if (!s) { box.append(el('span', 'kicker', 'Last visitor'), el('h2', '', 'Nobody yet'),
+    el('p', 'cap', 'Animals, people and vehicles the cameras catch show up here.')); return; }
+  const list = all.slice(0, 3), t = toDate(s.takenAt);
+  const f = el('button', 'frame'); f.setAttribute('aria-label', 'Open the pictures of ' + s.animal);
+  const ph = el('div', 'ph'), img = el('img'); img.alt = s.animal; ph.append(img); f.append(ph);
+  showFirst(img, [s.photo].concat((s.frames || []).slice().reverse()), 1024);
+  f.onclick = () => openViewer(list, 0);
+  box.append(el('span', 'kicker', isAnimal(s) ? 'Last visitor' : 'Last visitor: ' + (s.group === 'People' ? 'a person' : 'a vehicle')), f,
+    el('h2', '', s.count > 1 ? s.count + ' × ' + s.animal : s.animal),
+    el('p', 'when', (t ? dayName(t) + ', ' : '') + span(s) + ', ' + camsOf(s)));
+  if (s.caption) box.append(el('p', 'cap', s.caption));
+  const row = el('div', 'row');
+  if (s.frames && s.frames.length > 1) { const b = el('button', 'btn', 'Play the visit'); b.onclick = () => { openViewer(list, 0); flip(); }; row.append(b); }
+  const more = el('a', 'more', 'See every visit'); more.href = hrefFor('visits'); more.onclick = go('visits'); row.append(more);
+  box.append(row);
+  if (list.length > 1) {
+    const also = el('div', 'also'); also.setAttribute('aria-label', 'Before that');
+    list.slice(1).forEach((x, j) => {
+      const b = el('button', 'hiitem'), p2 = el('div', 'ph'), im = el('img'), tx = el('div', 't'), d = toDate(x.takenAt);
+      im.alt = ''; p2.append(im); showFirst(im, [x.photo].concat(x.frames || []), 320);
+      const name = x.count > 1 ? x.count + ' × ' + x.animal : x.animal;
+      tx.append(el('strong', '', name), el('span', '', (d ? when(d) : '') + ', ' + camsOf(x)));
+      b.append(p2, tx); b.setAttribute('aria-label', name + ', ' + (d ? when(d) : '') + ', ' + camsOf(x));
+      b.onclick = () => openViewer(list, j + 1); also.append(b);
+    });
+    box.append(also);
   }
-  const t = toDate(s.takenAt);
-  const f = el('button', 'frame'); f.style.border = '0'; f.setAttribute('aria-label', 'Open the picture');
-  const open = () => openViewer(S.list.indexOf(s) >= 0 ? S.list : [s], Math.max(0, S.list.indexOf(s)));
-  f.onclick = open;
-  const ph = el('div', 'ph'), img = el('img'); img.alt = s.animal; ph.append(img); f.append(ph); show(img, s.photo, 1600);
-  const tx = el('div', 'herotext'), words = el('div');
-  words.append(el('span', 'kicker', 'Latest animal'), el('h2', '', s.count > 1 ? s.count + ' × ' + s.animal : s.animal),
-    el('p', 'when', (t ? dayName(t) + ', ' : '') + span(s) + ' · ' + camsOf(s)), el('p', 'cap', s.caption));
-  tx.append(words);
-  if (s.frames.length > 1) { const b = el('button', 'btn', 'Play the visit'); b.onclick = () => { open(); flip(); }; tx.append(b); }
-  h.append(f, tx);
 }
 
 /* ---- summary: who came by in a day, a week or a month ---- */
@@ -701,7 +742,7 @@ function renderSummary() {
 
   const head = el('p', 'headline');
   if (nA) head.append(el('b', '', String(nA)), document.createTextNode(nA === 1 ? 'animal visit' : 'animal visits'));
-  else head.textContent = isNow && SUM.per === 'day' ? 'No animals yet. The cameras are watching.' : 'No animals came by.';
+  else head.textContent = isNow && SUM.per === 'day' ? 'No animals yet today.' : 'No animals came by.';
   if (nV) head.append(el('small', '', (nA ? 'plus ' : 'But ') + nV + (nV === 1 ? ' person or vehicle' : ' people and vehicles') + (nA ? '' : ' did.')));
 
   const list = el('ul', 'tallies');
@@ -754,21 +795,46 @@ function renderSummary() {
 
 // only the owner's private link gets these (the data file adds them for that code)
 function renderLinks(links) {
-  const ul = $('links'); ul.replaceChildren(); ul.hidden = !links || !links.length;
+  const ul = $('links'), acts = $('actions'); ul.replaceChildren(); acts.replaceChildren();
   (links || []).forEach(l => {
-    if (!/^https:\/\//.test(l.url)) return;
-    const a = el('a', '', l.label); a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
-    if (l.note) a.append(el('small', '', l.note));
-    const li = el('li'); li.append(a); ul.append(li);
+    const li = el('li');
+    if (l.action === 'rereview' || l.action === 'publish') {
+      const b = el('button', '', l.label); if (l.note) b.append(el('small', '', l.note));
+      b.onclick = async () => {
+        b.disabled = true; say(l.label + '…');
+        try { const t = await fetch(APP + '?k=' + encodeURIComponent(KEY) + '&' + l.action + '=1').then(r => r.text());
+          say(t === 'busy' ? 'The 5-minute check is running. Try again in a few minutes.' : 'Done: ' + t.trim().split('\n').pop()); load(); }
+        catch (e) { say('Could not reach the app: ' + (e && e.message || e)); }
+        b.disabled = false;
+      };
+      li.append(b); acts.append(li); return;
+    } else {
+      if (!/^https:\/\//.test(l.url || '')) return;
+      const a = el('a', '', l.label); a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+      if (l.note) a.append(el('small', '', l.note));
+      li.append(a);
+    }
+    ul.append(li);
   });
+  ul.hidden = !ul.children.length; $('ownertools').hidden = !acts.children.length;
 }
 
-// the section nav marks the part you are looking at
-const parts = new IntersectionObserver(es => es.forEach(e => {
-  if (!e.isIntersecting) return;
-  document.querySelectorAll('.secnav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + e.target.id));
-}), { rootMargin: '-45% 0px -50% 0px' });
-document.querySelectorAll('.part').forEach(p => parts.observe(p));
+/* three places: Home (highlights, the cameras), Visits (every visit), Timeline (day by day). ?view=visits|timeline,
+   so each has its own address and Back works */
+const VIEWS = ['home', 'visits', 'timeline', 'settings', 'about'];
+const viewOf = q => { const v = new URLSearchParams(q).get('view'); return v === 'details' ? 'visits' : VIEWS.includes(v) ? v : 'home'; };
+function hrefFor(v) { const q = new URLSearchParams(location.search); v === 'home' ? q.delete('view') : q.set('view', v); return location.pathname + (q.toString() ? '?' + q : '') + (KH ? '#' + KH : ''); }
+function setView(v, push) {
+  VIEWS.forEach(x => { $('view-' + x).hidden = x !== v; });
+  document.querySelectorAll('#tabs a').forEach(a => { a.href = hrefFor(a.dataset.view); a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  document.title = v === 'home' ? 'Animals at Fern' : v[0].toUpperCase() + v.slice(1) + ', Animals at Fern';
+  if (push) { history.pushState(null, '', hrefFor(v)); window.scrollTo(0, 0); }
+}
+const go = v => e => { if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1)) return; if (e) e.preventDefault(); setView(v, true); };
+document.querySelectorAll('#tabs a').forEach(a => { a.onclick = go(a.dataset.view); });
+window.addEventListener('popstate', () => setView(viewOf(location.search)));
+if (KEY) { $('tabs').hidden = false; document.body.classList.add('nav'); }
+setView(viewOf(location.search));
 
 /* ---- timeline: go back day by day; a lane per camera, a dot per visit ---- */
 const TL = { day: '' };
@@ -801,7 +867,11 @@ function renderTimeline() {
   // the days you can step through: from the first one on record to today
   const firstKey = [sum.first, ...evs.map(s => s.takenAt.slice(0, 10))].filter(Boolean).sort()[0] || todayKey;
   const days = []; for (let t = new Date(today); keyOf(t) >= firstKey && days.length < 120; t = addDays(t, -1)) days.unshift(new Date(t));
-  if (!TL.day || !days.some(x => keyOf(x) === TL.day)) TL.day = todayKey;
+  if (!TL.day || !days.some(x => keyOf(x) === TL.day)) {
+    const newest = evs.map(s => s.takenAt.slice(0, 10)).sort().pop();
+    TL.day = newest && days.some(x => keyOf(x) === newest) ? newest : todayKey;
+    SUM.off = offFor(SUM.per, TL.day); renderSummary();
+  }
   const idx = days.findIndex(x => keyOf(x) === TL.day), day = days[idx];
   const onDay = evs.filter(s => s.takenAt.slice(0, 10) === TL.day).sort((a, b) => (a.takenAt < b.takenAt ? -1 : 1));
   const counts = k => { const x = sum.days[k]; return x ? [Object.values(x.ha).reduce((t, n) => t + n, 0), Object.values(x.hv).reduce((t, n) => t + n, 0)] : [0, 0]; };
@@ -867,7 +937,7 @@ function renderTimeline() {
     box.append(list);
   }
   const note = !onDay.length && a + v ? 'The pictures from this day are no longer kept here.'
-    : !onDay.length ? (TL.day === todayKey ? 'Nobody yet today. The cameras are watching.' : 'Nobody came by this day.') : '';
+    : !onDay.length ? (TL.day === todayKey ? 'Nobody yet today.' : 'Nobody came by this day.') : '';
   box.append(el('p', 'tlnote', (note ? note + ' ' : '') + (alerts ? alerts.toLocaleString() + (alerts === 1 ? ' camera alert' : ' camera alerts') + ' checked.' : '')));
   requestAnimationFrame(() => { const on = strip.querySelector('[aria-pressed=true]'); if (on) strip.scrollLeft = on.offsetLeft - strip.clientWidth + on.offsetWidth + 40; });
 }
@@ -1010,7 +1080,7 @@ function sharedNote(text) {
     (text || 'Shared from Animals at Fern, the trail cameras at a family home.') + '</p>';
 }
 /* the address bar names the open visit, so it can be bookmarked or sent */
-function setLink(id) { history.replaceState(null, '', location.pathname + location.search + (id ? '#v=' + id : '')); }
+function setLink(id) { const h = [KH, id ? 'v=' + id : ''].filter(Boolean).join('&'); history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : '')); }
 function openFromLink() {
   const v = V;
   if (!v || !S.data) return;
@@ -1162,25 +1232,6 @@ function load() {
     })
     .catch(e => { const b = $('err'); b.textContent = 'Could not load the animals right now: ' + (e && e.message || e); b.hidden = MODE === 'tv'; });
 }
-/* highlights: a one-line count of the last 24 hours, then the three newest visitors (any age) */
-function renderHighlights(all) {
-  const box = $('hilist'); box.replaceChildren(); box.removeAttribute('aria-busy');
-  const day = all.filter(s => { const t = toDate(s.takenAt); return t && Date.now() - t < 864e5; });
-  const by = {}; day.forEach(s => { by[s.group] = (by[s.group] || 0) + 1; });
-  const parts = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([g, n]) => n + ' ' + plural(g, n).toLowerCase());
-  const list = parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
-  $('h-hi').textContent = list ? 'In the last 24 hours: ' + list : 'Nobody came by in the last 24 hours';
-  const top = all.slice(0, 3);
-  if (!top.length) { box.append(el('p', 'hinone', 'No visitors yet. The cameras are watching.')); return; }
-  top.forEach((s, i) => {
-    const b = el('button', 'hiitem'), ph = el('div', 'ph'), img = el('img'), t = el('div', 't'), d = toDate(s.takenAt);
-    img.alt = ''; ph.append(img); showFirst(img, [s.photo].concat(s.frames || []), 320);
-    const name = s.count > 1 ? s.count + ' × ' + s.animal : s.animal;
-    t.append(el('strong', '', name), el('span', '', (d ? ago(d) : '') + ', ' + camsOf(s)));
-    b.append(ph, t); b.setAttribute('aria-label', name + ', ' + (d ? when(d) : '') + ', ' + camsOf(s));
-    b.onclick = () => openViewer(top, i); box.append(b);
-  });
-}
 function say(text) { const n = $('note'); n.textContent = text; n.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { n.hidden = true; }, 8000); }
 /* how fresh the camera pictures are: when the recorder last uploaded anything, and when the data was made */
 function renderSync(d) {
@@ -1201,7 +1252,7 @@ function loadOne() {
     .then(d => {
       if (d.error) throw new Error(d.error);
       S.data = { sightings: [d.sighting] }; S.list = [d.sighting];
-      $('sub').textContent = 'Look who came by!';
+      $('sub').textContent = 'Look who came by!'; $('sub').hidden = false;
       openViewer([d.sighting], 0);
     })
     .catch(e => sharedNote(e && e.message || String(e)));

@@ -1,0 +1,1038 @@
+/**
+ * Animals at Fern
+ *
+ * Every few minutes this script looks at the new motion snapshots your Dahua NVR
+ * uploads to Google Drive, asks Claude whether an animal is in them, and records
+ * the animal visits in a Google Sheet. The same script serves a kid-friendly
+ * dashboard web page (with a TV mode for a home display).
+ *
+ * Everything stays in your Google Drive: the photos are never copied or moved.
+ *
+ * One-time setup: see README.md. In short: add the ANTHROPIC_API_KEY script
+ * property, run setup() once, then Deploy > New deployment > Web app.
+ */
+
+const CONFIG = {
+  // The Drive folder your NVR uploads into (…/upload/192.168.1.108).
+  CAMERA_FOLDER_ID: '1F7DC45NwuRA0doImC1vWeP_4pwfF4RvK',
+
+  // Friendly names for the NVR channels (the "ch5" in NVR_ch5_20261206121406_E.jpg).
+  CAMERA_NAMES: { 1: 'Driveway', 2: 'Side door', 3: 'Barn', 4: 'Front door', 5: 'Backyard' },
+
+  // Claude model that looks at the pictures. Haiku 5.5 is the cheapest Claude model;
+  // thinking is off and effort is low to keep each check small. For better species
+  // names on hard pictures, try 'claude-opus-5-5' with THINKING: true (see README.md).
+  MODEL: 'claude-haiku-5-5',
+  EFFORT: 'low',
+  THINKING: false,
+
+  // Move "dud" bursts (no animal, person or vehicle: wind, shadows, rain) to the Drive
+  // trash as soon as they are checked. Trashed photos can be restored for 30 days.
+  TRASH_DUDS: true,
+
+  // Also show people and vehicles (the pickup truck, a delivery van, someone walking up)
+  // on the dashboard, under "People" and "Vehicles". The animal hero and TV mode stay animals only.
+  RECORD_VISITORS: true,
+
+  FRAMES_PER_VISIT: 3,          // frames from each motion burst that Claude looks at
+  VISIT_GAP_SECONDS: 20,        // a pause longer than this starts a new visit
+  EVENT_GAP_MINUTES: 20,        // on the page, visits from one camera of the same kind (Deer, Vehicles)
+                                // less than this apart show as one event
+  MIN_PHOTO_BYTES: 1000,        // the recorder sometimes uploads empty files; those are skipped
+  SETTLE_SECONDS: 120,          // wait until a burst has finished uploading
+  FIRST_RUN_LOOKBACK_HOURS: 24, // how far back the very first run looks
+  MAX_FRAMES_SAVED: 30,         // frames kept per visit for the flipbook
+  MAX_RUN_MS: 4 * 60 * 1000,    // Apps Script stops runs at 6 minutes; leave room to finish
+  CHECK_EVERY_MINUTES: 5,
+  SHEET_NAME: 'Animals at Fern – data',
+
+  // Who can open the page. Names and private codes are NOT in this file: they live in the script property
+  // VIEWERS (Project Settings > Script properties), as JSON: {"Me": "<code>", "Grandma": "<code>"}.
+  // Each person's link is https://explore.photo/fern/#k=<their code>. Delete a line there to turn a link off.
+  OWNER: 'Me',                  // this viewer's page also gets the owner tools (sheet, script, "Not a visit")
+};
+
+/** The viewers and their codes, from the script property VIEWERS. */
+let VIEWERS_ = null;
+function viewers_() {
+  if (VIEWERS_) return VIEWERS_;
+  const props = PropertiesService.getScriptProperties();
+  try { VIEWERS_ = JSON.parse(props.getProperty('VIEWERS') || '{}'); } catch (e) { VIEWERS_ = {}; }
+  return VIEWERS_;
+}
+
+// the "hidden" column: these take a visit off the page. "hidden" is what a re-check writes (a later re-check may
+// bring it back); the rest are by hand and stay ("wrong" is the owner's "Not a visit" button on the page)
+const HIDDEN_RE_ = /^(true|yes|x|hide|hidden|wrong)$/i;
+const BY_HAND_RE_ = /^(true|yes|x|hide|wrong)$/i;
+const FEEDBACK_HEADERS = ['logged_at', 'photo_id', 'taken_at', 'camera', 'kind', 'label', 'group', 'caption', 'where', 'note', 'by'];
+const SIGHTING_HEADERS = ['photo_id', 'taken_at', 'camera', 'channel', 'animal', 'group',
+  'count', 'caption', 'frame_ids', 'hidden', 'found_at', 'kind', 'shared', 'where'];
+const CHECKED_HEADERS = ['visit_key', 'taken_at', 'camera', 'result', 'checked_at', 'photos', 'trashed'];
+const PHOTO_SIZES = [320, 640, 1024, 1600, 3840]; // 3840 = full detail for zooming
+
+/* ----------------------------------------------------------------- setup -- */
+
+/** Run once from the editor. Creates the data sheet, the secret and the timer. */
+function setup() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ANTHROPIC_API_KEY')) {
+    throw new Error('First add the script property ANTHROPIC_API_KEY (Project Settings > Script properties).');
+  }
+  if (!props.getProperty('PHOTO_SECRET')) props.setProperty('PHOTO_SECRET', Utilities.getUuid() + Utilities.getUuid());
+  sheets_(); // creates the spreadsheet on first use
+
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'checkForAnimals')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('checkForAnimals').timeBased().everyMinutes(CONFIG.CHECK_EVERY_MINUTES).create();
+
+  checkForAnimals();
+  Logger.log('Setup done. Data sheet: ' + SpreadsheetApp.openById(props.getProperty('SHEET_ID')).getUrl());
+}
+
+/* ---------------------------------------------------- the 5-minute check -- */
+
+function checkForAnimals() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return; // a previous run is still going
+  const started = Date.now();
+  try {
+    lookForVisits_(started);
+  } finally {
+    try { publish_(started, CONFIG.MAX_RUN_MS + 60e3); } catch (err) { console.warn('Publish: ' + err.message); }
+    lock.releaseLock();
+  }
+}
+
+/** Finds new motion visits, asks Claude about each, and saves what it sees. */
+function lookForVisits_(started) {
+  const props = PropertiesService.getScriptProperties();
+  refreshWeather_(props);
+  const cursor = props.getProperty('CURSOR') ||
+    new Date(Date.now() - CONFIG.FIRST_RUN_LOOKBACK_HOURS * 3600e3).toISOString();
+
+  const files = listPhotosSince_(cursor);
+  if (!files.length) { catchUp_(started); return; } // nothing new: still do the catch-up work
+  rememberLatestPerCamera_(files);
+
+  const visits = groupIntoVisits_(files);
+  const now = Date.now();
+  const ready = visits.filter(v => now - v.lastCreated > CONFIG.SETTLE_SECONDS * 1000);
+  const pending = visits.filter(v => now - v.lastCreated <= CONFIG.SETTLE_SECONDS * 1000);
+
+  const { sightings, checked } = sheets_();
+  const done = checkedKeys_(checked);
+
+  try {
+    for (const visit of ready) {
+      if (done.has(visit.key)) continue;
+      if (Date.now() - started > CONFIG.MAX_RUN_MS) break;
+      const result = lookAtVisit_(visit);
+      const outcome = !result ? 'no image' : result.animal ? 'animal'
+        : result.refused ? 'declined' : result.person_or_vehicle ? 'person/vehicle' : 'dud';
+      if (outcome === 'animal' || (outcome === 'person/vehicle' && CONFIG.RECORD_VISITORS)) {
+        appendTextRow_(sightings, sightingRow_(visit, result, outcome === 'animal' ? 'animal' : 'visitor'));
+      }
+      const trashed = outcome === 'dud' && CONFIG.TRASH_DUDS ? trashPhotos_(visit.frames) : 0;
+      // Saved right away, so a run that Apps Script cuts off never loses or repeats work.
+      appendTextRow_(checked, [visit.key, visit.frames[0].takenAt, cameraName_(visit.ch), outcome,
+        new Date().toISOString(), String(visit.frames.length), String(trashed)]);
+      done.add(visit.key);
+      noteVerdict_(visit, outcome, result);
+    }
+  } catch (err) {
+    // Claude busy, rate limited, network trouble: keep what we have, retry next run.
+    console.warn('Stopped early: ' + err.message);
+  }
+
+  // Next run starts before any visit that is still uploading or was not reached.
+  const holdBack = pending.concat(ready.filter(v => !done.has(v.key)));
+  const newCursor = holdBack.length
+    ? new Date(Math.min.apply(null, holdBack.map(v => v.firstCreated)) - 1000).toISOString()
+    : new Date(Math.max.apply(null, files.map(f => Date.parse(f.createdTime)))).toISOString();
+  if (newCursor > cursor) props.setProperty('CURSOR', newCursor);
+  catchUp_(started);
+}
+
+/** Slow one-off jobs, a little each run, with whatever time is left. */
+function catchUp_(started) {
+  const { sightings, checked } = sheets_();
+  try {
+    // what is on the page first: re-judging listed visits is quick and fixes what people see
+    if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) rereviewSightings_(sightings, started);
+    if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) recheckNoImage_(checked, sightings, started);
+    if (Date.now() - started < CONFIG.MAX_RUN_MS / 2) backfillVisitors_(checked, sightings, started);
+  } catch (err) {
+    console.warn('Catch-up stopped early: ' + err.message);
+  }
+}
+
+/**
+ * One-time catch-up: the older version of this script checked some visits, found a person or
+ * vehicle, and did not save them (it only saved animals). This looks at those visits again
+ * and saves them to Sightings. Only rows checked before the new version went live count,
+ * since the new version saves visitors itself. Runs a little at a time, then marks itself done.
+ */
+const BACKFILL_BEFORE = '2026-12-06T19:54:00Z';
+function backfillVisitors_(checked, sightings, started) {
+  const props = PropertiesService.getScriptProperties();
+  if (!CONFIG.RECORD_VISITORS || props.getProperty('VISITOR_BACKFILL') === 'done') return;
+  const done = new Set(JSON.parse(props.getProperty('VISITOR_BACKFILL_KEYS') || '[]'));
+  const n = checked.getLastRow() - 1;
+  const todo = n < 1 ? [] : checked.getRange(2, 1, n, 5).getValues()
+    .filter(r => String(r[3]) === 'person/vehicle' && text_(r[4]) < BACKFILL_BEFORE && !done.has(String(r[0])))
+    .map(r => String(r[0]));
+  for (const key of todo) {
+    if (Date.now() - started > CONFIG.MAX_RUN_MS) return; // finish on a later run
+    const m = /^ch(\d+)-(\d{4}-\d\d-\d\d)T/.exec(key);
+    const visit = m && findVisit_(Number(m[1]), m[2], key);
+    if (visit) {
+      const result = lookAtVisit_(visit);
+      if (result && (result.animal || result.person_or_vehicle)) {
+        appendTextRow_(sightings, sightingRow_(visit, result, result.animal ? 'animal' : 'visitor'));
+      }
+    } else {
+      console.warn('Catch-up: photos for ' + key + ' are gone');
+    }
+    done.add(key);
+    props.setProperty('VISITOR_BACKFILL_KEYS', JSON.stringify(Array.from(done)));
+  }
+  props.setProperty('VISITOR_BACKFILL', 'done');
+  props.deleteProperty('VISITOR_BACKFILL_KEYS');
+}
+
+/**
+ * Second look at visits marked "no image". On Dec 7 Google's daily fetch allowance ran out and
+ * about 490 visits were marked that way without anyone looking at them. A few are redone each
+ * run; the row's result is updated in place, so each is redone once.
+ */
+function recheckNoImage_(checked, sightings, started) {
+  const last = checked.getLastRow();
+  if (last < 2) return;
+  const start = Math.max(2, last - 3000 + 1);
+  const vals = checked.getRange(start, 1, last - start + 1, 4).getValues();
+  const memo = {};
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][3]) !== 'no image') continue;
+    if (Date.now() - started > CONFIG.MAX_RUN_MS) return; // the rest on a later run
+    const key = String(vals[i][0]);
+    const m = /^ch(\d+)-(\d{4}-\d\d-\d\d)T/.exec(key);
+    const visit = m && findVisit_(Number(m[1]), m[2], key, memo);
+    let outcome = 'photos gone', trashed = 0;
+    if (visit) {
+      const result = lookAtVisit_(visit); // stops the run if fetching is still used up
+      outcome = !result ? 'no image again' : result.animal ? 'animal'
+        : result.refused ? 'declined' : result.person_or_vehicle ? 'person/vehicle' : 'dud';
+      if (outcome === 'animal' || (outcome === 'person/vehicle' && CONFIG.RECORD_VISITORS)) {
+        appendTextRow_(sightings, sightingRow_(visit, result, outcome === 'animal' ? 'animal' : 'visitor'));
+      }
+      trashed = outcome === 'dud' && CONFIG.TRASH_DUDS ? trashPhotos_(visit.frames) : 0;
+    }
+    checked.getRange(start + i, 4).setValue(outcome);
+    checked.getRange(start + i, 7).setValue(String(trashed));
+  }
+}
+
+/**
+ * One-time second look at sightings saved before the stricter rules (Dec 7): a blur called a
+ * "Gray squirrel", the same parked car saved 26 times. Ones that don't pass now are marked hidden
+ * in the sheet (clear the "hidden" cell to bring one back). A few each run, then it marks itself done.
+ */
+const REREVIEW_VERSION_ = 'weather-where-2';      // Dec 7 night: vehicles back in, rain/snow/wind out, where to look
+const REREVIEW_CUTOFF_ = '2026-12-07T23:58';       // visits saved after this were judged by the current prompt
+
+function rereviewSightings_(sightings, started, log) {
+  const props = PropertiesService.getScriptProperties();
+  // bump REREVIEW_VERSION (and the cutoff below) whenever the prompt changes enough to re-judge old visits
+  if (props.getProperty('REREVIEW') === REREVIEW_VERSION_) return;
+  const done = new Set(JSON.parse(props.getProperty('REREVIEW_KEYS_' + REREVIEW_VERSION_) || '[]'));
+  const last = sightings.getLastRow();
+  const rows = last < 2 ? [] : sightings.getRange(2, 1, last - 1, SIGHTING_HEADERS.length).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], id = String(r[0]);
+    // skip ones hidden by hand; ones an earlier re-review hid ("hidden") get another look
+    if (!id || done.has(id) || BY_HAND_RE_.test(String(r[9]).trim())) continue;
+    if (text_(r[10]) > REREVIEW_CUTOFF_) { done.add(id); continue; } // saved under the current prompt
+    if (Date.now() - started > CONFIG.MAX_RUN_MS) return;              // the rest on a later run
+    const ids = String(r[8]).split(/\s+/).filter(Boolean);
+    const v = lookAtVisit_({ ch: Number(r[3]), frames: (ids.length ? ids : [id]).map(x => ({ id: x, takenAt: '' })) });
+    const keep = v && (String(r[11]) === 'visitor' ? v.person_or_vehicle : v.animal);
+    const was = String(r[9]).trim() === 'hidden';
+    if (log) log.push(`${text_(r[1])} ${r[4]}: ${!v ? 'no pictures' : keep ? 'shown' : 'hidden'} (${v ? v.seen : ''})`);
+    if (v && !keep && !was) {
+      sightings.getRange(i + 2, 10).setValue('hidden');
+      console.log(`Re-review hid ${r[4]} (${text_(r[1])}): ${v.seen}`);
+    }
+    if (v && keep) {
+      if (was) sightings.getRange(i + 2, 10).setValue('');
+      // the name and caption from the same look, so a truck that drove in isn't called "parked"
+      if (v.animal_name) sightings.getRange(i + 2, 5).setValue(clip_(v.animal_name, 60));
+      if (v.caption) sightings.getRange(i + 2, 8).setValue(clip_(v.caption, 200));
+      sightings.getRange(i + 2, 14).setValue(clip_(v.where, 80));
+    }
+    done.add(id);
+    props.setProperty('REREVIEW_KEYS_' + REREVIEW_VERSION_, JSON.stringify(Array.from(done)));
+  }
+  props.setProperty('REREVIEW', REREVIEW_VERSION_);
+  props.deleteProperty('REREVIEW_KEYS_' + REREVIEW_VERSION_);
+}
+
+/** Rebuilds one earlier visit (camera `ch`, day folder `day`) from the photos still in Drive. */
+function findVisit_(ch, day, key, memo) {
+  const mk = ch + '/' + day;
+  if (memo && memo[mk]) return memo[mk].filter(v => v.key === key)[0] || null;
+  const folder = listAll_({
+    q: `'${CONFIG.CAMERA_FOLDER_ID}' in parents and name = '${day}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: 'nextPageToken, files(id, name)',
+  })[0];
+  if (!folder) return null;
+  const files = listAll_({
+    q: `'${folder.id}' in parents and mimeType = 'image/jpeg' and trashed = false and name contains '_ch${ch}_'`,
+    fields: 'nextPageToken, files(id, name, createdTime, size)',
+  }).filter(hasPicture_).map(f => Object.assign(f, parsePhotoName_(f.name))).filter(f => f.ch === ch);
+  const visits = groupIntoVisits_(files);
+  if (memo) memo[mk] = visits;
+  return visits.filter(v => v.key === key)[0] || null;
+}
+
+/** Lists NVR snapshots created after `cursor`, from the per-day folders. */
+function listPhotosSince_(cursor) {
+  const since = new Date(Date.parse(cursor) - 24 * 3600e3);
+  const minDay = Utilities.formatDate(since, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const dayFolders = listAll_({
+    q: `'${CONFIG.CAMERA_FOLDER_ID}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+    fields: 'nextPageToken, files(id, name)',
+  }).filter(f => f.name >= minDay);
+
+  let files = [];
+  dayFolders.forEach(folder => {
+    files = files.concat(listAll_({
+      q: `'${folder.id}' in parents and mimeType = 'image/jpeg' and trashed = false and createdTime > '${cursor}'`,
+      fields: 'nextPageToken, files(id, name, createdTime, size)',
+    }));
+  });
+  return files
+    .filter(hasPicture_)
+    .map(f => Object.assign(f, parsePhotoName_(f.name)))
+    .filter(f => f.ch != null);
+}
+
+/** The recorder sometimes uploads a file with nothing in it; such a file can't be shown or checked. */
+function hasPicture_(f) {
+  return Number(f.size) >= CONFIG.MIN_PHOTO_BYTES;
+}
+
+function listAll_(args) {
+  let out = [], pageToken;
+  do {
+    const res = Drive.Files.list(Object.assign({ pageSize: 1000, pageToken }, args));
+    out = out.concat(res.files || []);
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+/** NVR_ch5_20261206121406_E.jpg → { ch: 5, takenAt: '2026-12-06T12:14:06', time: Date } */
+function parsePhotoName_(name) {
+  const m = /_ch(\d+)_(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/.exec(name || '');
+  if (!m) return { ch: null };
+  const [, ch, y, mo, d, h, mi, s] = m;
+  return {
+    ch: Number(ch),
+    takenAt: `${y}-${mo}-${d}T${h}:${mi}:${s}`,
+    time: new Date(+y, +mo - 1, +d, +h, +mi, +s).getTime(),
+  };
+}
+
+/** One motion burst = consecutive snapshots from one camera with no long pause. */
+function groupIntoVisits_(files) {
+  const byCam = {};
+  files.forEach(f => (byCam[f.ch] = byCam[f.ch] || []).push(f));
+  const visits = [];
+  Object.keys(byCam).forEach(ch => {
+    const list = byCam[ch].sort((a, b) => a.time - b.time);
+    let cur = null;
+    list.forEach(f => {
+      if (!cur || f.time - cur.frames[cur.frames.length - 1].time > CONFIG.VISIT_GAP_SECONDS * 1000) {
+        cur = { ch: Number(ch), frames: [] };
+        visits.push(cur);
+      }
+      cur.frames.push(f);
+    });
+  });
+  visits.forEach(v => {
+    v.key = `ch${v.ch}-${v.frames[0].takenAt}`;
+    const created = v.frames.map(f => Date.parse(f.createdTime));
+    v.firstCreated = Math.min.apply(null, created);
+    v.lastCreated = Math.max.apply(null, created);
+  });
+  return visits.sort((a, b) => a.frames[0].time - b.frames[0].time);
+}
+
+/** Remembers each camera's newest photo and up to 12 frames of its latest motion burst. */
+function rememberLatestPerCamera_(files) {
+  const props = PropertiesService.getScriptProperties();
+  const latest = JSON.parse(props.getProperty('LATEST') || '{}');
+  const byCam = {};
+  files.forEach(f => (byCam[f.ch] = byCam[f.ch] || []).push([f.id, f.takenAt]));
+  Object.keys(byCam).forEach(ch => {
+    const prev = latest[ch] || {};
+    const seen = {};
+    let all = (prev.recent || (prev.id ? [[prev.id, prev.takenAt]] : [])).concat(byCam[ch])
+      .filter(r => !seen[r[0]] && (seen[r[0]] = true))
+      .sort((a, b) => (a[1] < b[1] ? -1 : 1));
+    // keep only the last burst (no pause longer than VISIT_GAP_SECONDS)
+    let i = all.length - 1;
+    while (i > 0 && parsePhotoTime_(all[i][1]) - parsePhotoTime_(all[i - 1][1]) <= CONFIG.VISIT_GAP_SECONDS * 1000) i--;
+    all = all.slice(i);
+    const recent = pickFrames_(all, 12);
+    const last = all[all.length - 1];
+    latest[ch] = { id: last[0], takenAt: last[1], recent };
+  });
+  props.setProperty('LATEST', JSON.stringify(latest));
+}
+
+function parsePhotoTime_(takenAt) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/.exec(takenAt || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
+}
+
+/**
+ * Moves photos to the Drive trash (restorable for 30 days). Returns how many.
+ * Up to 100 photos go in one Drive "batch" request. Google allows 20,000 fetches a day and
+ * trashing one photo per fetch used all of them up (11,000 photos on Dec 7), leaving none for
+ * showing photos on the dashboard.
+ */
+function trashPhotos_(frames) {
+  const auth = 'Bearer ' + ScriptApp.getOAuthToken();
+  let n = 0;
+  for (let i = 0; i < frames.length; i += 100) {
+    const part = frames.slice(i, i + 100);
+    const b = 'fern' + Utilities.getUuid().replace(/-/g, '');
+    const body = part.map((f, k) => `--${b}\r\nContent-Type: application/http\r\nContent-ID: <${k}>\r\n\r\n` +
+      `PATCH /drive/v3/files/${f.id}?fields=id\r\nContent-Type: application/json\r\n\r\n{"trashed":true}\r\n`).join('') + `--${b}--`;
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/batch/drive/v3', {
+      method: 'post', contentType: 'multipart/mixed; boundary=' + b, payload: body,
+      headers: { Authorization: auth }, muteHttpExceptions: true,
+    });
+    const ok = res.getResponseCode() === 200 ? (res.getContentText().match(/HTTP\/1\.1 200/g) || []).length : 0;
+    if (ok < part.length) console.warn(`Trashed ${ok} of ${part.length} photos (HTTP ${res.getResponseCode()})`);
+    n += ok;
+  }
+  return n;
+}
+
+/* ------------------------------------------------------ asking Claude -- */
+
+function pickFrames_(frames, n) {
+  if (frames.length <= n) return frames.slice();
+  const idx = new Set();
+  for (let i = 0; i < n; i++) idx.add(Math.round(i * (frames.length - 1) / (n - 1)));
+  return Array.from(idx).sort((a, b) => a - b).map(i => frames[i]);
+}
+
+/** True for a whole JPEG: starts with FF D8 and ends with FF D9. */
+function jpegOk_(b) {
+  return b.length > 500 && (b[0] & 255) === 0xFF && (b[1] & 255) === 0xD8 &&
+    (b[b.length - 2] & 255) === 0xFF && (b[b.length - 1] & 255) === 0xD9;
+}
+
+/** Returns Claude's verdict for one visit, or null if no frame could be read. */
+function lookAtVisit_(visit) {
+  const picks = pickFrames_(visit.frames, CONFIG.FRAMES_PER_VISIT);
+  const images = [];
+  picks.forEach(f => {
+    // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
+    if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
+    const blob = photoBlob_(f.id, 1024);
+    // the recorder sometimes uploads junk that isn't a picture; Claude refuses the whole alert over one
+    if (blob && jpegOk_(blob.getBytes())) images.push({ frame: f, b64: Utilities.base64Encode(blob.getBytes()), mime: blob.getContentType() || 'image/jpeg' });
+  });
+  // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
+  if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
+  if (!images.length) return null;
+  const verdict = askClaude_(images, cameraName_(visit.ch));
+  const best = Math.max(0, Math.min(images.length - 1, Number(verdict.best_frame) || 0));
+  verdict.bestFrame = images[best].frame;
+  return verdict;
+}
+
+// a vehicle Haiku itself calls parked, with no word of it going anywhere, isn't a visit
+const STILL_WORDS_ = /\b(parked|stationary|not moving|same (spot|place|position))\b/i;
+const MOVE_WORDS_ = /\b(drives?|driving|drove|pulls?|pulling|backs?|backing|arrives?|arriving|leaves?|leaving|turns?|turning|moves?|moving|comes?|coming|goes|going|enters?|entering|exits?|exiting)\b/i;
+
+const VERDICT_SCHEMA = {
+  type: 'object',
+  properties: {
+    seen: { type: 'string' },                 // written first, so the verdict follows from what is really there
+    animal_visibility: { type: 'string', enum: ['clear', 'unclear', 'none'] },
+    animal: { type: 'boolean' },
+    person: { type: 'boolean' },
+    vehicles: { type: 'string' },             // where each vehicle is in the first and the last frame
+    vehicle_moving: { type: 'boolean' },
+    where: { type: 'string' },               // where in the picture to look
+    best_frame: { type: 'integer' },
+    animal_name: { type: 'string' },
+    group: { type: 'string' },
+    count: { type: 'integer' },
+    caption: { type: 'string' },
+  },
+  required: ['seen', 'animal_visibility', 'animal', 'person', 'vehicles', 'vehicle_moving', 'where', 'best_frame', 'animal_name', 'group', 'count', 'caption'],
+  additionalProperties: false,
+};
+
+function askClaude_(images, camera) {
+  const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) throw new Error('Missing ANTHROPIC_API_KEY script property.');
+
+  const content = [];
+  images.forEach((img, i) => {
+    content.push({ type: 'text', text: `Frame ${i}:` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } });
+  });
+  content.push({ type: 'text', text: classifierPrompt_(images.length, camera) });
+
+  const body = {
+    model: CONFIG.MODEL,
+    max_tokens: 4000,
+    output_config: { effort: CONFIG.EFFORT, format: { type: 'json_schema', schema: VERDICT_SCHEMA } },
+    messages: [{ role: 'user', content }],
+  };
+  // Only Haiku can turn thinking off (Opus 5.5 rejects it); otherwise it stays adaptive.
+  if (!CONFIG.THINKING && /haiku/.test(CONFIG.MODEL)) body.thinking = { type: 'disabled' };
+  const headers = { 'x-api-key': key, 'anthropic-version': '2026-10-21' };
+  // Server-side fallback if a safety check declines (not offered for Haiku).
+  if (!/haiku/.test(CONFIG.MODEL)) {
+    body.fallbacks = 'default';
+    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  }
+
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', headers,
+    payload: JSON.stringify(body), muteHttpExceptions: true,
+  });
+  const code = res.getResponseCode();
+  if (code !== 200) throw new Error(`Claude API ${code}: ${res.getContentText().slice(0, 300)}`);
+
+  const msg = JSON.parse(res.getContentText());
+  if (msg.stop_reason === 'refusal') return { animal: false, refused: true };
+  const text = (msg.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const v = JSON.parse(text);
+  // Belt and braces: an animal counts only if it is clearly visible, and a vehicle only if it moves.
+  if (v.animal && v.animal_visibility !== 'clear') { v.animal = false; v.person = false; v.vehicle_moving = false; }
+  // and a vehicle only if it moves: if Haiku's own words say it is parked or far away, it isn't a visit
+  const said = [v.animal_name, v.caption].join(' ');
+  if (v.vehicle_moving && !v.person && STILL_WORDS_.test(said) && !MOVE_WORDS_.test(said)) v.vehicle_moving = false;
+  v.person_or_vehicle = !!(v.person || v.vehicle_moving);
+  return v;
+}
+
+/** What Haiku is asked about one alert. */
+function classifierPrompt_(n, camera) {
+  return `These ${n} frames, in time order, come from one motion alert on the "${camera}" camera at a family home in the woods. Most alerts are nothing, and these never count however much they move: rain or snow falling (bright streaks, dots or blurry blobs close to the lens, often at night), drops or flakes on the lens, trees, branches and leaves blowing in the wind, shadows and sunlight changing, night-vision noise, bugs or spider webs at the lens, lights glowing or flickering in one place. It rains and snows here often. Some frames may be cut off with a flat gray area: the recorder lost part of the picture, so ignore the gray part. Only report a real animal, person or vehicle that someone looking at the frames would plainly see. When in doubt, it is nothing.
+
+seen: first, one plain sentence about what is actually in the frames, before deciding anything. Say so if it is rain, snow or wind.
+animal_visibility: "clear" only if an animal is plainly visible: you can see its body and shape well enough that a child looking at the picture would say "there's a deer" (or bird, fox, cat...). "unclear" for a blur, smudge, streak, glowing eyes alone, a dark shape, something tiny or mostly hidden, or anything you would have to guess at. "none" if there is no animal.
+animal: true only when animal_visibility is "clear". Lawn ornaments, toys and statues are not animals.
+person: true if a person is plainly visible: you can see their body, not just a speck or a shadow.
+vehicles: compare the first frame with the last frame. For each vehicle, say where it is in the first frame and where it is in the last frame (for example "gray pickup at the top of the driveway in frame 0; gone in the last frame"). Write "none" if there is no vehicle.
+vehicle_moving: true if a vehicle drives in, drives out, drives through (it is in some frames and not in others), or is in a clearly different place in the last frame than in the first, anywhere in the picture, including the far end of the driveway. At night, also true when a car's headlights sweep across the driveway or yard as it drives in or out. If your vehicles note says a vehicle is in some frames and not others, or changes place, this must be true. False if every vehicle stays in the same place, even if its lights are on or change, and false for lights that glow or flicker in one place, or bright streaks of rain or snow.
+where: if animal, person or vehicle_moving is true, where in the picture to look for it in best_frame, in a few plain words someone can follow at a glance (for example "top left, at the end of the driveway", "middle, on the lawn", "right edge, by the barn"). Otherwise "".
+If animal is true: best_frame is the frame number where it is easiest to see; animal_name is the most specific name you are confident in (for example "White-tailed deer", "Wild turkey", "Red fox", "Gray squirrel"); group is a short kid-friendly category (for example "Deer", "Turkey", "Fox", "Squirrel", "Bird", "Rabbit", "Bear", "Cat", "Dog"); count is how many you can see; caption is one cheerful sentence for a young child about what the animal is doing, under 20 words, no emoji.
+If animal is false but person or vehicle_moving is true: best_frame is the frame where it is easiest to see; animal_name is a short plain description (for example "Gray pickup truck", "Delivery van", "Person walking", "Mail carrier", "Two people", "Bicycle"); group is "People" if a person is the main subject, otherwise "Vehicles"; count is how many; caption is one plain sentence about what happens, under 20 words, no emoji (for example "A gray pickup truck drives up the driveway."). Describe only what is visible; do not guess who anyone is.
+Otherwise: best_frame 0, animal_name "", group "", count 0, caption "".`;
+}
+
+function sightingRow_(visit, v, kind) {
+  let frames = visit.frames.length > CONFIG.MAX_FRAMES_SAVED
+    ? pickFrames_(visit.frames, CONFIG.MAX_FRAMES_SAVED) : visit.frames.slice();
+  if (frames.indexOf(v.bestFrame) < 0) frames = frames.concat([v.bestFrame]).sort((a, b) => a.time - b.time);
+  const fallback = kind === 'animal' ? 'Animal' : 'Visitor';
+  return [v.bestFrame.id, v.bestFrame.takenAt, cameraName_(visit.ch), String(visit.ch),
+    clip_(v.animal_name, 60) || fallback, clip_(v.group, 30) || fallback,
+    String(Math.max(1, Math.min(50, Number(v.count) || 1))), clip_(v.caption, 200),
+    frames.map(f => f.id).join(' '), '', new Date().toISOString(), kind, '', clip_(v.where, 80)];
+}
+
+/* ------------------------------------------------------------- photos -- */
+
+/**
+ * A resized JPEG of a Drive photo via its thumbnail. If the daily fetch allowance is used up
+ * (or the thumbnail fails), it reads the photo straight from Drive instead: the original file
+ * for big sizes, Drive's small preview for the smallest. Slower, but the picture still shows.
+ */
+let PHOTO_ERR_ = '';
+let FETCH_OUT_ = false; // set once Google says the day's fetches are used up
+function photoBlob_(fileId, size) {
+  PHOTO_ERR_ = '';
+  try {
+    if (!FETCH_OUT_) {
+      try {
+        const meta = Drive.Files.get(fileId, { fields: 'thumbnailLink' });
+        if (meta.thumbnailLink) {
+          const url = meta.thumbnailLink.replace(/=s\d+$/, '') + '=s' + size;
+          const res = UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+          if (res.getResponseCode() === 200 && res.getBlob().getBytes().length > 500) return res.getBlob();
+          PHOTO_ERR_ = 'thumbnail HTTP ' + res.getResponseCode();
+        } else PHOTO_ERR_ = 'no thumbnail';
+      } catch (err) {
+        if (/too many times/i.test(err.message)) FETCH_OUT_ = true;
+        PHOTO_ERR_ = err.message;
+      }
+    }
+    const file = DriveApp.getFileById(fileId);
+    // Drive's own preview is 1600 wide: plenty for everything but full-detail zoom
+    if (size <= 1600) { const small = file.getThumbnail(); if (small && small.getBytes().length > 500) return small.setContentType('image/jpeg'); }
+    const whole = file.getBlob();
+    if (whole.getBytes().length > 500) return whole.setContentType('image/jpeg');
+    PHOTO_ERR_ += ' / Drive gave an empty file';
+  } catch (err) {
+    PHOTO_ERR_ += ' / Drive: ' + err.message;
+    console.warn(`Photo ${fileId}: ${PHOTO_ERR_}`);
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------- dashboard -- */
+
+/**
+ * Joins visits from one camera of the same kind (the same group: Deer, Vehicles...) that are less
+ * than EVENT_GAP_MINUTES apart into one event, so an evening of trucks coming and going is one card.
+ * The event shows its best visit (the most animals; the first if tied) and plays all their frames.
+ * `ids` lists every visit's photo, so a link to any one of them still opens the event.
+ * `list` is newest first, and so is the result.
+ */
+function groupEvents_(list) {
+  const gap = CONFIG.EVENT_GAP_MINUTES * 60e3, open = {}, events = [];
+  list.slice().reverse().forEach(s => {
+    // the same truck or deer often trips two cameras: one event, not two
+    const key = s.group, t = parsePhotoTime_(s.takenAt), e = open[key];
+    if (e && t - e.lastTime <= gap) {
+      e.visits.push(s); e.lastTime = t;
+    } else {
+      open[key] = { visits: [s], lastTime: t };
+      events.push(open[key]);
+    }
+  });
+  return events.reverse().map(e => {
+    const v = e.visits;
+    if (v.length === 1) return v[0];
+    const best = v.reduce((a, b) => (b.count > a.count ? b : a));
+    const cams = v.map(x => x.camera).filter((c, i, all) => all.indexOf(c) === i);
+    return Object.assign({}, best, {
+      cameras: cams.length > 1 ? cams : undefined,
+      takenAt: v[0].takenAt,
+      endAt: v[v.length - 1].takenAt,
+      visits: v.length,
+      ids: v.map(x => x.photo),
+      frames: pickFrames_([].concat.apply([], v.map(x => x.frames.length ? x.frames : [x.photo])), 60),
+    });
+  });
+}
+
+/*
+ * The dashboard page lives on explore.photo/fern. It gets everything it shows from one data
+ * file (?k=<code>&data=1) and loads photos straight from Google Drive's image servers
+ * (lh3.googleusercontent.com/d/<id>=w640), which takes about 0.2 s a photo. For that, the photos
+ * of visits on the dashboard and the cameras' latest frames are shared "anyone with the link"
+ * (not listed or searchable anywhere); a visit that gets hidden is unshared again.
+ */
+const SITE_URL = 'https://explore.photo/fern';
+
+/** Shares or unshares what changed, then saves a fresh data file. Stops sharing at `deadline` ms. */
+function publish_(started, deadline) {
+  const { sightings, checked } = sheets_();
+  const last = sightings.getLastRow();
+  const rows = last < 2 ? [] : sightings.getRange(2, 1, last - 1, SIGHTING_HEADERS.length).getValues();
+  const isHidden = r => HIDDEN_RE_.test(String(r[9]).trim());
+  // newest first, so a new visit is shared before old ones
+  const order = rows.map((r, i) => i).sort((a, b) => (text_(rows[a][1]) < text_(rows[b][1]) ? 1 : -1));
+  for (const i of order) {
+    if (Date.now() - started > deadline) break;
+    const r = rows[i], ids = [String(r[0])].concat(String(r[8]).split(/\s+/)).filter(Boolean);
+    const want = isHidden(r) ? 'removed' : 'yes';
+    if (!r[0] || String(r[12]) === want || (want === 'removed' && !r[12])) continue;
+    ids.forEach(id => shareLink_(id, want === 'yes'));
+    sightings.getRange(i + 2, 13).setValue(want);
+    r[12] = want;
+  }
+  // the cameras' latest frames
+  const props = PropertiesService.getScriptProperties();
+  const latest = goodLatest_(props);
+  const done = JSON.parse(props.getProperty('SHARED_RECENT') || '[]');
+  const have = new Set(done);
+  Object.keys(latest).forEach(ch => (latest[ch].recent || []).map(x => x[0]).concat([latest[ch].id]).forEach(id => {
+    if (!id || have.has(id) || Date.now() - started > deadline) return;
+    shareLink_(id, true); have.add(id); done.push(id);
+  }));
+  props.setProperty('SHARED_RECENT', JSON.stringify(done.slice(-150)));
+  const data = dashboardData_(rows, checked, latest, have);
+  toCache_(CacheService.getScriptCache(), 'data', JSON.stringify(data), 6 * 3600);
+  return data;
+}
+
+/**
+ * Each camera's latest pictures without empty files. When a camera's newest burst has nothing
+ * usable, its last good pictures stay (LAST_GOOD), so the page never shows a blank window.
+ * Sizes are looked up once per file (FRAME_BYTES); new photos are already filtered when listed.
+ */
+function goodLatest_(props) {
+  const latest = JSON.parse(props.getProperty('LATEST') || '{}');
+  const good = JSON.parse(props.getProperty('LAST_GOOD') || '{}');
+  const known = JSON.parse(props.getProperty('FRAME_BYTES') || '{}');
+  const bytes = id => {
+    if (!(id in known)) {
+      try { known[id] = Number(Drive.Files.get(id, { fields: 'size' }).size) || 0; } catch (err) { known[id] = 0; }
+    }
+    return known[id];
+  };
+  Object.keys(latest).forEach(ch => {
+    const L = latest[ch];
+    const recent = (L.recent && L.recent.length ? L.recent : [[L.id, L.takenAt]])
+      .filter(r => r[0] && bytes(r[0]) >= CONFIG.MIN_PHOTO_BYTES);
+    const last = recent[recent.length - 1];
+    if (last && (!good[ch] || last[1] >= good[ch].takenAt)) good[ch] = { id: last[0], takenAt: last[1], recent };
+  });
+  // every camera gets a window: one with no good picture lately shows its newest good one in Drive, however old
+  Object.keys(CONFIG.CAMERA_NAMES).forEach(ch => {
+    if (good[ch]) return;
+    try {
+      const files = Drive.Files.list({ q: `name contains 'NVR_ch${ch}_' and mimeType = 'image/jpeg' and trashed = false`,
+        orderBy: 'createdTime desc', pageSize: 1000, fields: 'files(id, name, size)' }).files || []; // the newest are often empty uploads
+      const ok = files.filter(hasPicture_).map(f => Object.assign(f, parsePhotoName_(f.name)))
+        .filter(f => String(f.ch) === String(ch)).sort((x, y) => y.time - x.time).slice(0, 5).reverse();
+      if (ok.length) {
+        const last = ok[ok.length - 1];
+        good[ch] = { id: last.id, takenAt: last.takenAt, recent: ok.map(f => [f.id, f.takenAt]) };
+      }
+    } catch (err) { console.warn(`Camera ${ch} has no good picture: ${err.message}`); }
+  });
+  const ids = Object.keys(known);
+  ids.slice(0, Math.max(0, ids.length - 300)).forEach(id => delete known[id]);
+  props.setProperty('FRAME_BYTES', JSON.stringify(known));
+  props.setProperty('LAST_GOOD', JSON.stringify(good));
+  return good;
+}
+
+/** Turns "anyone with the link can view" on or off for one Drive file. */
+function shareLink_(id, on) {
+  try {
+    if (on) Drive.Permissions.create({ role: 'reader', type: 'anyone', allowFileDiscovery: false }, id, { fields: 'id' });
+    else Drive.Permissions.remove(id, 'anyoneWithLink');
+  } catch (err) {
+    if (!/not found|notFound|404/i.test(err.message)) console.warn(`Share ${id}: ${err.message}`);
+  }
+}
+
+/** Keeps what the check said about each camera's newest checked motion, for its camera window. */
+function noteVerdict_(visit, outcome, v) {
+  const props = PropertiesService.getScriptProperties();
+  const all = JSON.parse(props.getProperty('LAST_VERDICT') || '{}');
+  const to = visit.frames[visit.frames.length - 1].takenAt, prev = all[visit.ch];
+  if (prev && prev.to > to) return;
+  all[visit.ch] = { from: visit.frames[0].takenAt, to, outcome, seen: clip_((v && v.seen) || '', 200), where: clip_((v && v.where) || '', 80) };
+  props.setProperty('LAST_VERDICT', JSON.stringify(all));
+}
+
+/** Everything the page shows. Only visits whose photos are shared are listed. */
+function dashboardData_(rows, checked, latest, sharedRecent) {
+  const shown = rows.filter(r => r[0] && !HIDDEN_RE_.test(String(r[9]).trim()));
+  const list = shown.filter(r => String(r[12]) === 'yes')
+    .map(r => ({
+      photo: String(r[0]),
+      takenAt: text_(r[1]),
+      camera: savedCamera_(r),
+      animal: String(r[4]) || 'Animal',
+      group: String(r[5]) || 'Animal',
+      count: Number(r[6]) || 1,
+      caption: String(r[7]),
+      frames: String(r[8]).split(/\s+/).filter(Boolean),
+      kind: String(r[11] || 'animal'),
+      where: String(r[13] || ''),
+    }))
+    .sort((a, b) => (a.takenAt < b.takenAt ? 1 : -1))
+    .slice(0, 600);
+  const events = groupEvents_(list).slice(0, 400);
+  const verdicts = JSON.parse(PropertiesService.getScriptProperties().getProperty('LAST_VERDICT') || '{}');
+  const cameras = Object.keys(latest).sort((a, b) => a - b).map(ch => {
+    const vd = verdicts[ch], at = latest[ch].takenAt;
+    return {
+      name: cameraName_(ch), takenAt: at, photo: latest[ch].id,
+      frames: (latest[ch].recent || []).map(r => r[0]).filter(id => sharedRecent.has(id)),
+      // what the check made of this motion, once it has looked at it
+      check: vd && at >= vd.from && at <= vd.to ? { outcome: vd.outcome, seen: vd.seen, where: vd.where } : undefined,
+    };
+  }).filter(c => sharedRecent.has(c.photo));
+  const syncedAt = PropertiesService.getScriptProperties().getProperty('CURSOR') || '';
+  return { sightings: events, cameras, summary: summary_(shown, checked), weather: weather_(), syncedAt, now: new Date().toISOString() };
+}
+
+/**
+ * One visit, for a shared link (explore.photo/fern?v=<photo id>): no code needed, and it shows
+ * only that visit, and only while it is on the dashboard (not hidden). Photo ids are long and random.
+ */
+function visitResponse_(id) {
+  let json = fromCache_(CacheService.getScriptCache(), 'data');
+  const data = json ? JSON.parse(json) : publish_(Date.now(), 20e3);
+  const s = /^[\w-]{20,80}$/.test(id) ? data.sightings.filter(x => x.photo === id || (x.ids || []).indexOf(id) >= 0)[0] : null;
+  const out = s ? { sighting: s } : { error: 'This visit is not available any more.' };
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** The data file for ?k=<code>&data=1, as JSON. Saved by each 5-minute run; made here if missing. */
+/** The places the app lives, for the owner's page. */
+function ownerLinks_(k) {
+  const props = PropertiesService.getScriptProperties();
+  return [
+    { label: 'Data sheet', url: 'https://docs.google.com/spreadsheets/d/' + props.getProperty('SHEET_ID') + '/edit',
+      note: 'Every visit (Sightings tab): type TRUE under "hidden" to take one off, or fix a name. "Not a visit" logs to the Feedback tab.' },
+    { label: 'Apps Script project', url: 'https://script.google.com/d/' + ScriptApp.getScriptId() + '/edit',
+      note: 'The 5-minute check, the Claude prompt and the viewer codes.' },
+    { label: 'Camera photos in Drive', url: 'https://drive.google.com/drive/folders/' + CONFIG.CAMERA_FOLDER_ID,
+      note: 'What the recorder uploads.' },
+    { label: 'Page code on GitHub', url: 'https://github.com/zouf/photo-portfolio',
+      note: 'The explore.photo site; this page is public/fern/index.html.' },
+    { label: 'Hosting (Firebase)', url: 'https://console.firebase.google.com/project/photo-portfolio-88316/hosting',
+      note: 'Where explore.photo is served from.' },
+    { label: 'Claude API console', url: 'https://console.anthropic.com/',
+      note: 'Usage and the API key (' + CONFIG.MODEL + ').' },
+    // buttons on the page, which add the code themselves: no link on the page carries it
+    { label: 'Re-check saved visits now', action: 'rereview', note: 'Runs about 4 minutes, then updates this page.' },
+    { label: 'Share and refresh now', action: 'publish', note: 'Rebuilds what this page shows.' },
+  ];
+}
+
+function dataResponse_(k) {
+  let json = fromCache_(CacheService.getScriptCache(), 'data');
+  if (!json) json = JSON.stringify(publish_(Date.now(), 20e3));
+  // the owner also gets the links behind the app; nobody else sees where those live
+  if (viewer_(k) === CONFIG.OWNER) json = json.replace(/^\{/, '{"links":' + JSON.stringify(ownerLinks_(k)) + ',');
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const k = String(p.k || '');
+  if (p.visit) return visitResponse_(String(p.visit));
+  if (!viewer_(k)) {
+    if (p.data) return ContentService.createTextOutput('{"error":"This link has been turned off."}').setMimeType(ContentService.MimeType.JSON);
+    return HtmlService.createHtmlOutput('<p style="font:18px system-ui;margin:3em auto;max-width:28em;padding:0 1em">' +
+      'This page needs its private link. Ask whoever runs Animals at Fern to send it to you.</p>')
+      .setTitle('Animals at Fern').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
+  if (p.data) return dataResponse_(k);
+  if (p.wrong) return wrongResponse_(k, String(p.wrong), String(p.note || ''));
+  if (p.rereview) { // the re-check of saved visits, by hand: as much as fits in about 4 minutes, then publish
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30e3)) return ContentService.createTextOutput('busy');
+    try {
+      const log = []; rereviewSightings_(sheets_().sightings, Date.now() - CONFIG.MAX_RUN_MS + 240e3, log);
+      const d = publish_(Date.now(), 60e3);
+      return ContentService.createTextOutput(log.join('\n') + '\n' + d.sightings.length + ' events listed');
+    } finally { lock.releaseLock(); }
+  }
+  if (p.publish) { // catch-up: share as much as fits in about 5 minutes
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30e3)) return ContentService.createTextOutput('busy');
+    try { const d = publish_(Date.now(), 270e3); return ContentService.createTextOutput(d.sightings.length + ' visits listed'); }
+    finally { lock.releaseLock(); }
+  }
+  // the dashboard itself moved to explore.photo
+  const url = SITE_URL + '/' + (p.mode === 'tv' ? '?mode=tv' : '') + '#k=' + encodeURIComponent(k);
+  return HtmlService.createHtmlOutput('<p style="font:20px system-ui;margin:3em auto;max-width:28em;padding:0 1em">' +
+    'Animals at Fern has a new home: <a target="_top" href="' + url + '">open it here</a>.</p>')
+    .setTitle('Animals at Fern').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/**
+ * The owner's "Not a visit" button: takes the visits (comma-separated photo ids, an event's visits) off the
+ * page and logs each to the Feedback tab, a set of the classifier's mistakes to test a new prompt against.
+ */
+function wrongResponse_(k, idList, note) {
+  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  if (viewer_(k) !== CONFIG.OWNER) return out({ error: 'Only the owner can do that.' });
+  const ids = new Set(idList.split(',').map(x => x.trim()).filter(x => /^[\w-]{20,80}$/.test(x)));
+  if (!ids.size || ids.size > 200) return out({ error: 'No visit given.' });
+  const { sightings } = sheets_();
+  const feedback = tab_(sightings.getParent(), 'Feedback', FEEDBACK_HEADERS);
+  const last = sightings.getLastRow();
+  const rows = last < 2 ? [] : sightings.getRange(2, 1, last - 1, SIGHTING_HEADERS.length).getValues();
+  let n = 0;
+  rows.forEach((r, i) => {
+    if (!ids.has(String(r[0]))) return;
+    sightings.getRange(i + 2, 10).setValue('wrong');
+    appendTextRow_(feedback, [new Date().toISOString(), String(r[0]), text_(r[1]), savedCamera_(r), String(r[11] || 'animal'),
+      String(r[4]), String(r[5]), String(r[7]), String(r[13] || ''), clip_(note, 200), viewer_(k)]);
+    n++;
+  });
+  if (!n) return out({ error: 'That visit is not in the sheet.' });
+  // take it out of the saved data file now; the next 5-minute run unshares its photos and rebuilds the file
+  const cache = CacheService.getScriptCache(), json = fromCache_(cache, 'data');
+  if (json) {
+    const data = JSON.parse(json);
+    data.sightings = data.sightings.filter(s => !ids.has(s.photo) && !(s.ids || []).some(id => ids.has(id)));
+    toCache_(cache, 'data', JSON.stringify(data), 6 * 3600);
+  }
+  return out({ ok: true, hidden: n });
+}
+
+/** The name that goes with a private code, or '' for a wrong or missing one. */
+function viewer_(k) {
+  if (!k) return '';
+  const v = viewers_(), names = Object.keys(v);
+  for (let i = 0; i < names.length; i++) if (v[names[i]] === k) return names[i];
+  return '';
+}
+
+
+/**
+ * Current weather at Fern (Warwick, NY 10990) for the little sky picture in the header,
+ * from Open-Meteo (free, no key), kept for 15 minutes. Returns null if it can't be reached.
+ *   { temp: 38, code: 3, day: true, wind: 6 }   code is the WMO weather code
+ */
+function weather_() {
+  const w = JSON.parse(PropertiesService.getScriptProperties().getProperty('WEATHER') || 'null');
+  return w && Date.now() - w.at < 3 * 3600e3 ? w : null; // older than 3 hours: show no weather rather than stale
+}
+
+/**
+ * Called by the timed check every 15 minutes or so. The dashboard never waits on Open-Meteo:
+ * from Google's servers it can take 10 seconds to answer or fail, so it is fetched here and saved.
+ */
+function refreshWeather_(props) {
+  const last = JSON.parse(props.getProperty('WEATHER') || props.getProperty('WEATHER_TRIED') || 'null');
+  if (last && Date.now() - (last.at || last) < 15 * 60e3) return;
+  props.setProperty('WEATHER_TRIED', String(Date.now()));
+  try {
+    const res = UrlFetchApp.fetch('https://api.open-meteo.com/v1/forecast?latitude=41.2565&longitude=-74.3599' +
+      '&current=temperature_2m,weather_code,is_day,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph' +
+      '&timezone=America%2FNew_York', { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { console.warn('Weather: HTTP ' + res.getResponseCode()); return; }
+    const c = JSON.parse(res.getContentText()).current || {};
+    props.setProperty('WEATHER', JSON.stringify({ temp: Math.round(c.temperature_2m), code: Number(c.weather_code),
+      day: c.is_day === 1, wind: Math.round(c.wind_speed_10m), at: Date.now() }));
+  } catch (err) {
+    console.warn('Weather: ' + err.message);
+  }
+}
+
+const SUMMARY_DAYS = 100;
+
+/**
+ * Visits added up per day for the summary view (day, week and month), from every row
+ * rather than only the newest 400:
+ *   days['2026-12-06'] = { a: camera alerts checked, g: { Deer: 2 }, c: { 'Back yard': 2 },
+ *                          ha: { 14: 1 } animal visits by hour, hv: { 12: 1 } people and vehicles by hour }
+ *   kinds = { Deer: 'animal', Vehicles: 'visitor' }
+ */
+function summary_(rows, checked) {
+  const first = Utilities.formatDate(new Date(Date.now() - SUMMARY_DAYS * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const days = {}, kinds = {};
+  const day = k => days[k] || (days[k] = { a: 0, g: {}, c: {}, ha: {}, hv: {} });
+  const add = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  rows.forEach(r => {
+    const t = text_(r[1]), k = t.slice(0, 10);
+    if (!/^\d{4}-\d\d-\d\d$/.test(k) || k < first) return;
+    const kind = String(r[11] || 'animal') === 'visitor' ? 'visitor' : 'animal';
+    const group = String(r[5]) || (kind === 'animal' ? 'Animal' : 'Visitor');
+    const d = day(k);
+    add(d.g, group); add(d.c, savedCamera_(r)); kinds[group] = kind;
+    const h = Number(t.slice(11, 13));
+    if (h >= 0 && h < 24) add(kind === 'animal' ? d.ha : d.hv, h);
+  });
+  const n = checked.getLastRow() - 1;
+  if (n > 0) {
+    const start = Math.max(2, checked.getLastRow() - 20000 + 1);
+    checked.getRange(start, 2, checked.getLastRow() - start + 1, 1).getValues().forEach(r => {
+      const k = text_(r[0]).slice(0, 10);
+      if (/^\d{4}-\d\d-\d\d$/.test(k) && k >= first) day(k).a++;
+    });
+  }
+  return { days, kinds, first };
+}
+
+/** A sheet value as text; a cell Sheets turned into a date goes back to 2026-12-06T14:18:17. */
+function text_(v) {
+  return v instanceof Date ? Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss") : String(v);
+}
+
+
+
+function fromCache_(cache, key) {
+  const n = Number(cache.get(key + ':n'));
+  if (!n) return null;
+  const keys = Array.from({ length: n }, (_, i) => key + ':' + i);
+  const parts = cache.getAll(keys);
+  return keys.every(k => parts[k] != null) ? keys.map(k => parts[k]).join('') : null;
+}
+
+function toCache_(cache, key, value, seconds) {
+  const n = Math.ceil(value.length / 90000);
+  if (n > 10) return; // about 1 MB: too big to keep
+  const all = {};
+  for (let i = 0; i < n; i++) all[key + ':' + i] = value.slice(i * 90000, (i + 1) * 90000);
+  const ttl = seconds || 6 * 3600;
+  try { cache.putAll(all, ttl); cache.put(key + ':n', String(n), ttl); } catch (e) { /* cache full: skip */ }
+}
+
+let SECRET_ = null; // read once per run: re-reading it for every frame made the page take many seconds
+function sign_(id) {
+  const secret = SECRET_ || (SECRET_ = PropertiesService.getScriptProperties().getProperty('PHOTO_SECRET') || 'unset');
+  const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(id, secret))
+    .replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+  return `${id}.${sig}`;
+}
+
+/* -------------------------------------------------------------- sheet -- */
+
+function sheets_() {
+  const props = PropertiesService.getScriptProperties();
+  let ss = null;
+  const id = props.getProperty('SHEET_ID');
+  if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
+  if (!ss) {
+    ss = SpreadsheetApp.create(CONFIG.SHEET_NAME);
+    props.setProperty('SHEET_ID', ss.getId());
+  }
+  return { sightings: tab_(ss, 'Sightings', SIGHTING_HEADERS), checked: tab_(ss, 'Checked', CHECKED_HEADERS) };
+}
+
+function tab_(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    const blank = ss.getSheetByName('Sheet1');
+    sh = blank && blank.getLastRow() === 0 ? blank.setName(name) : ss.insertSheet(name);
+    sh.getRange('A:Z').setNumberFormat('@'); // keep times and ids as plain text
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  } else if (sh.getLastColumn() < headers.length) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  }
+  return sh;
+}
+
+/**
+ * Adds one row as plain text. (appendRow would turn "2026-12-06T14:18:17" into a date,
+ * which breaks the dashboard's sorting and times.)
+ */
+function appendTextRow_(sh, row) {
+  const r = sh.getLastRow() + 1;
+  if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 500);
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+}
+
+function checkedKeys_(checked) {
+  const n = checked.getLastRow() - 1;
+  if (n < 1) return new Set();
+  const start = Math.max(2, checked.getLastRow() - 5000 + 1); // recent rows are enough
+  return new Set(checked.getRange(start, 1, checked.getLastRow() - start + 1, 1).getValues().map(r => String(r[0])));
+}
+
+/** A saved sighting's camera, named from its channel, so renaming a camera renames its old sightings too. */
+function savedCamera_(r) { return /^\d+$/.test(String(r[3]).trim()) ? cameraName_(Number(r[3])) : String(r[2]); }
+
+function cameraName_(ch) { return CONFIG.CAMERA_NAMES[ch] || `Camera ${ch}`; }
+function clip_(s, n) { return String(s || '').replace(/\s+/g, ' ').trim().slice(0, n); }
+

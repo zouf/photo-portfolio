@@ -1,0 +1,136 @@
+# Animals at Fern
+
+The trail cameras at Fern (Warwick, NY), sorted by Claude. Lives at **https://explore.photo/fern/**.
+
+The recorder uploads motion pictures to Google Drive. Every 5 minutes a Google Apps Script program groups new
+pictures into visits, asks Claude (Haiku) what is in them, and saves the animals, people and vehicles to a Google
+Sheet. Rain, snow, wind in the trees, glare and lights are skipped. The page reads one JSON file the script prepares
+and shows photos straight from Google's image servers.
+
+```
+Recorder (NVR) ──motion JPEGs──▶ Google Drive (camera folder, owner-only)
+                                      │  every 5 min, Apps Script (fern/apps-script/Code.gs)
+                                      ▼
+                     Claude Haiku: animal / person / vehicle moving / nothing (+ where to look)
+                                      │
+                     Google Sheet "Animals at Fern – data" (tabs Sightings, Checked, Feedback)
+                                      │  publish_(): share the listed photos, build the data JSON (cached 6 h)
+                                      ▼
+   explore.photo/fern/  (public/fern/index.html, Firebase Hosting) ──fetch──▶ /exec?k=<code>&data=1
+```
+
+## Where everything lives
+
+| What | Where |
+|---|---|
+| The page | `public/fern/index.html` in this repo (one file: HTML, CSS, JS). Served by the Astro build, Firebase project `photo-portfolio-88316` |
+| Server (checker, Claude call, data) | `fern/apps-script/Code.gs`, pushed with clasp. Script ID in `fern/.clasp.json` |
+| Web app address | `https://script.google.com/macros/s/AKfycbxjQr69fVUzga3ChN2G7yvcmzzFeYbMgPNbL2wzamqOzEGKKED8JqIj_mcQnDxLCWSd/exec` (deployment kept fixed with `clasp deploy -i`) |
+| Data | Google Sheet "Animals at Fern – data" in the owner's Drive (its ID is the `SHEET_ID` script property) |
+| Photos | Drive folder `CONFIG.CAMERA_FOLDER_ID` (owner-only; photos of listed visits are shared "anyone with the link") |
+| Secrets and state | Apps Script > Project Settings > Script properties (below). Nothing secret is in this repo |
+| Preview with fake data | `python3 fern/tools/preview.py`, then open `fern/preview/busy.html` |
+
+## Pick up on a new machine
+
+```bash
+git clone https://github.com/zouf/photo-portfolio && cd photo-portfolio && npm install
+npm install -g @google/clasp firebase-tools
+clasp login            # the Google account that owns the Apps Script project
+firebase login
+```
+
+Apps Script API must be on: https://script.google.com/home/usersettings
+
+**Deploy the server** (from `fern/`; keeps the same /exec address; a new version takes ~30 s to reach every server;
+the 5-minute timer always runs the newest pushed code):
+
+```bash
+cd fern && clasp push --force && clasp deploy -i AKfycbxjQr69fVUzga3ChN2G7yvcmzzFeYbMgPNbL2wzamqOzEGKKED8JqIj_mcQnDxLCWSd -d "what changed"
+```
+
+**Deploy the page** (from the repo root):
+
+```bash
+npm run build && firebase deploy --only hosting --project photo-portfolio-88316
+```
+
+Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reaches everyone on their next load.
+
+## Private links
+
+- Who can open the page is in the script property **`VIEWERS`**: JSON, `{"Me": "<code>", "Grandma": "<code>"}`.
+  Codes are 8-64 letters and digits. Delete a line to turn that link off (no deploy needed).
+- A person's link is `https://explore.photo/fern/#k=<their code>`. The part after `#` is never sent to any server.
+  The page also remembers the code on that device (`localStorage` `fern-k`). Old `?k=` links are rewritten to `#k=`.
+- `CONFIG.OWNER` names the viewer who also gets the owner tools: the Sheet/Apps Script/Drive links (About), "Re-check
+  saved visits now" and "Share and refresh now" (Settings), and "Not a visit" in the picture viewer.
+- Share in the viewer copies `https://explore.photo/fern/?v=<photo id>`: that one visit, no code.
+
+### Script properties
+
+| Property | What |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude API key (rotate it in the Claude Console, then paste the new one here) |
+| `VIEWERS` | Names and private codes (above) |
+| `SHEET_ID` | The data sheet |
+| `PHOTO_SECRET` | Older photo-link signing secret |
+| `CURSOR` | Newest Drive upload already looked at (also shown as "the recorder last sent pictures…") |
+| `LATEST`, `LAST_GOOD`, `FRAME_BYTES`, `SHARED_RECENT` | Each camera's newest pictures for the Latest windows |
+| `LAST_VERDICT` | What the check made of each camera's latest motion |
+| `WEATHER`, `WEATHER_TRIED` | Open-Meteo weather for the cartoon, refreshed every 15 min |
+| `REREVIEW`, `REREVIEW_KEYS_<version>` | Progress of a re-check of saved visits |
+| `VISITOR_BACKFILL`, `VISITOR_BACKFILL_KEYS` | One-off backfill of people and vehicles |
+
+## Server routes (`/exec`)
+
+| Route | Who | What |
+|---|---|---|
+| `?k=<code>&data=1` | any viewer | The page's data (JSON). The owner's also has `links` |
+| `?visit=<photo id>` | anyone | One listed visit (share links) |
+| `?k=<owner>&wrong=<ids>&note=` | owner | "Not a visit": marks the visits `wrong`, logs them to the Feedback tab, drops them from the data |
+| `?k=<owner>&rereview=1` | viewers | Re-check saved visits for ~4 minutes, then publish |
+| `?k=<code>&publish=1` | viewers | Share and rebuild the data now |
+| `?k=<code>` | viewers | A link to the page |
+
+A wrong or missing code gets "This link has been turned off" (JSON) or a "needs its private link" page.
+
+## The classifier
+
+- `classifierPrompt_()` and `VERDICT_SCHEMA` in Code.gs. Model: `CONFIG.MODEL` (Haiku), 3 frames per visit.
+- Rain, snow, wind in trees, shadows, glare and lights in one place never count. Vehicles count when they drive in,
+  out or through anywhere in the picture (Poppy, next door, moves his Silverado 1500 and black 2500 at the far end
+  of the driveway). `where` tells you where to look; `STILL_WORDS_` drops a vehicle described as parked.
+- Frames that aren't whole JPEGs (the recorder uploads some junk) are skipped (`jpegOk_`).
+- **Re-judging saved visits after a prompt change:** bump `REREVIEW_VERSION_` and set `REREVIEW_CUTOFF_` (UTC) to
+  the deploy time. It re-judges rows hidden by an earlier re-check (`hidden`), never rows hidden by hand
+  (`TRUE`, `yes`, `x`, `hide`, `wrong`).
+- **Regression set:** the Feedback tab collects every "Not a visit" (label, caption, where, the owner's note). Re-run
+  those photos after a prompt change to check the mistakes stay fixed.
+- Tested Dec 7 on 25 real alerts: all rain, snow and glare dropped; daytime truck moves kept; a faint far-off car at
+  night is a coin flip.
+
+## The Sightings sheet
+
+Columns: `photo_id, taken_at, camera, channel, animal, group, count, caption, frame_ids, hidden, found_at, kind,
+shared, where`. Type `TRUE` under `hidden` to take a visit off the page, or fix a name. Camera names come from the
+channel (`CONFIG.CAMERA_NAMES`: 1 Driveway, 2 Side door, 3 Barn, 4 Front door, 5 Backyard), so renaming a camera
+renames its old visits too.
+
+## The page
+
+Five tabs (`?view=`, Back works): **Home** (the weather cartoon, the last visitor and the two before it, the camera
+windows, when the recorder last sent pictures), **Visits** (every visit with type and camera filters), **Timeline**
+(a day at a time, a lane per camera, night shaded; "Who came by" follows the picked day), **Settings** (appearance;
+owner tools) and **About**. Tabs sit in the pinned header on wide screens and in a bottom bar on phones. The viewer
+has a frame count, Space to play, arrows for pictures and visits, zoom, and preloads the next pictures.
+
+The page shows the last data it got (`localStorage` `fern-data`) at once, then refreshes every 2 minutes.
+`?debug=1` adds an on-page log. `?mode=tv` is a full-screen slideshow.
+
+## Known issues
+
+- The recorder uploads hours late and sometimes uploads empty or half-written files; camera windows fall back to
+  earlier frames (`goodLatest_`, the page's `showFirst`/`cutOff`).
+- Google allows 20,000 fetches a day; dud photos are trashed 100 per fetch to stay under it.
+- The Anthropic key was pasted into a chat once; rotate it.

@@ -95,3 +95,7 @@ available to visitors — served from Storage, linked from each lightbox.
 
 - [Design spec](docs/superpowers/specs/2026-07-21-photo-portfolio-design.md)
 - [Implementation plan](docs/superpowers/plans/2026-07-21-photo-portfolio.md)
+
+## Animals at Fern (explore.photo/fern)
+
+The trail-camera page at `public/fern/index.html` and its Google Apps Script server live in [`fern/`](fern/README.md). Start there.

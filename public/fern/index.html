@@ -111,7 +111,11 @@ h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
 .filters{display:grid;gap:10px;margin:0 0 6px}
 .types{justify-self:start;flex-wrap:wrap}
 .chips[hidden],.types[hidden]{display:none}
-.types button{min-height:44px;padding:8px 18px;font-size:16px}
+.types button{min-height:44px;padding:8px 18px;font-size:16px;white-space:nowrap}
+/* phones: four even buttons, the count under the name, so none wraps */
+@media(max-width:560px){.seg.types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-self:stretch;border-radius:22px}
+  .types button{padding:6px 2px;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;border-radius:19px}
+  .types button small{margin:0}}
 .types button small{font-weight:800;opacity:.7;margin-left:6px}
 .types button:disabled{opacity:.45;cursor:default}
 .cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
@@ -120,6 +124,16 @@ h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
 .cam div.t{padding:10px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .cam strong{font-family:var(--display);font-size:20px}
 .cam span{color:var(--soft);font-weight:700}
+/* placeholders the size of what comes, so nothing jumps when it arrives */
+.cam.skel .ph{background:var(--line)}
+.cam.skel .t i{display:block;height:14px;border-radius:7px;background:var(--line);width:40%}
+.cam.skel .t i+i{width:30%}
+@media(prefers-reduced-motion:no-preference){.skel .ph,.skel .t i{animation:breathe 1.6s ease-in-out infinite alternate}}
+@keyframes breathe{to{opacity:.45}}
+.sync{margin:-4px 0 12px;font-weight:700;color:var(--soft)}
+.sync b{color:var(--ink)}
+.sync.late b{color:light-dark(#8a4b00,var(--sun))}
+.note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px auto;max-width:1240px;font-weight:700}
 
 .bar{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
 .bar h2.sec{margin:0}
@@ -164,6 +178,11 @@ button.cam{padding:0;text-align:left;color:inherit;font:inherit}
 .strip button[aria-current=true]{border-color:var(--sun);opacity:1}
 .strip img{width:100%;height:100%;object-fit:cover}
 .strip img:not([src]){visibility:hidden}
+.strip button.bad{opacity:.2}
+.vcount{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;pointer-events:none;font-variant-numeric:tabular-nums}
+.vcount[hidden]{display:none}
+.stage:focus{outline:none}
+.ctl #vwrong{background:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
 .viewer .info{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between;padding:10px 6px 4px;max-width:1240px;width:100%;margin:0 auto}
 .viewer .hint{color:#b9c9bb;font-size:14px}
 .viewer #vwhere{color:var(--sun);font-weight:700}
@@ -298,6 +317,7 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
 
 <main class="home">
   <div id="err" class="err" hidden></div>
+  <div id="note" class="note" role="status" hidden></div>
   <nav class="secnav" aria-label="Sections"><div class="wrap">
     <a href="#latest">Latest</a><a href="#timeline">Timeline</a><a href="#events">Events</a>
   </div></nav>
@@ -305,8 +325,9 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
   <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
     <div class="parthead"><h2 id="h-latest">Latest</h2>
       <p>The newest pictures from each camera, straight from the recorder, before Claude checks them.</p></div>
+    <p class="sync" id="sync" hidden></p>
     <div class="latest">
-      <div class="cams" id="cams"><p class="empty">Loading the cameras…</p></div>
+      <div class="cams" id="cams" aria-busy="true"><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
       <figure class="scene" id="scene"></figure>
     </div>
   </div></section>
@@ -344,17 +365,18 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
 </main>
 
 <div class="viewer home" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Picture">
-  <div class="stage" id="vstage"><img id="vimg" alt="" draggable="false"><span class="zoomtag" id="vzoom" hidden></span>
+  <div class="stage" id="vstage" tabindex="-1"><img id="vimg" alt="" draggable="false"><span class="vcount" id="vcount" hidden></span><span class="zoomtag" id="vzoom" hidden></span>
     <div class="vload" id="vload" hidden role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span id="vloadtxt"></span><i id="vloadbar" hidden><b></b></i></div></div>
   <div class="strip" id="vstrip" aria-label="Pictures from this visit, in order"></div>
   <div class="info">
     <div><h3 id="vtitle"></h3><p id="vwhen"></p><p id="vcap"></p><p id="vwhere" hidden></p>
-      <p class="hint" id="vhint">Tap the picture to zoom in. Pinch or drag to look around.</p></div>
+      <p class="hint" id="vhint">Tap the picture to zoom in. Pinch or drag to look around. Keys: ← → pictures, space plays, ↑ ↓ visits.</p></div>
     <div class="ctl">
       <button id="vprev" aria-label="Previous visitor">Back</button>
       <button id="vplay">Play the visit</button>
       <button id="vnext" aria-label="Next visitor">Next</button>
       <button id="vshare">Share</button>
+      <button id="vwrong" hidden title="Only on your link: takes it off the page and saves it for checking the classifier">Not a visit</button>
       <button id="vclose">Close</button>
     </div>
   </div>
@@ -379,11 +401,21 @@ const Q = new URLSearchParams(location.search);
 const MODE = Q.get('mode') === 'tv' ? 'tv' : 'home';
 // your private code: from the link, or remembered from the last time you opened it here
 const okKey = k => /^[A-Za-z0-9]{8,64}$/.test(k || '');
+const H = new URLSearchParams(location.hash.slice(1)); // #k=<code> (never sent to the web server) or #v=<visit>
 let saved = ''; try { saved = localStorage.getItem('fern-k') || ''; } catch (e) {}
-const KEY = TEST ? (Q.get('nokey') ? '' : 'preview') : okKey(Q.get('k')) ? Q.get('k') : okKey(saved) ? saved : '';
-if (KEY && !TEST && KEY !== saved) try { localStorage.setItem('fern-k', KEY); } catch (e) {}
+const given = [H.get('k'), Q.get('k')].find(okKey) || '';
+const KEY = TEST ? (Q.get('nokey') ? '' : 'preview') : given || (okKey(saved) ? saved : '');
+let kept = KEY === saved;
+if (KEY && !TEST && !kept) try { localStorage.setItem('fern-k', KEY); kept = localStorage.getItem('fern-k') === KEY; } catch (e) {}
+// once remembered here, the code comes out of the address bar, so it doesn't sit in history,
+// bookmarks, screenshots or links copied from the bar
+if (!TEST && kept && (Q.has('k') || H.has('k'))) {
+  Q.delete('k'); H.delete('k');
+  const qs = Q.toString(), hs = H.toString();
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + (hs ? '#' + hs : ''));
+}
 // a shared visit: ?v=<photo id> (what Share sends) or #v=<photo id>
-const qv = Q.get('v') || '', hv = (/^#v=([\w-]+)$/.exec(location.hash) || [])[1] || '';
+const qv = Q.get('v') || '', hv = H.get('v') || '';
 const V = /^[\w-]{1,80}$/.test(qv) ? qv : hv;
 const DEBUG = Q.get('debug') === '1'; // ?debug=1 shows a log on the page, for fixing problems
 document.body.className = MODE;
@@ -443,12 +475,12 @@ function show(img, ref, size) {
     if (img.dataset.ref === ref + '@' + size && img.parentNode && img.parentNode.classList.contains('ph')) img.parentNode.classList.add('nopic'); });
 }
 // the first of `refs` that loads (a camera's newest picture, else the ones before it), so a window always has a picture
-function showFirst(img, refs, size) {
+function showFirst(img, refs, size, onShown) {
   const list = refs.filter((r, i) => r && refs.indexOf(r) === i);
   const next = i => {
     if (i >= list.length) { if (img.parentNode) img.parentNode.classList.add('nopic'); return; }
     img.dataset.ref = list[i] + '@' + size;
-    photo(list[i], size).then(url => { if (img.dataset.ref === list[i] + '@' + size) img.src = url; }).catch(() => next(i + 1));
+    photo(list[i], size).then(url => { if (img.dataset.ref === list[i] + '@' + size) { img.src = url; if (onShown) onShown(list[i]); } }).catch(() => next(i + 1));
   };
   next(0);
 }
@@ -508,6 +540,7 @@ function render() {
   renderCams(d.cameras);
   renderTimeline();
   renderLinks(d.links);
+  renderSync(d);
 
   // Events: first the type (animals, people, vehicles), then for animals which kind
   const typeOf = s => isAnimal(s) ? 'Animals' : s.group === 'People' ? 'People' : 'Vehicles';
@@ -629,14 +662,16 @@ function renderSummary() {
   top.append(el('h2', '', 'Who came by'));
   [['day', 'Day'], ['week', 'Week'], ['month', 'Month']].forEach(([k, label]) => {
     const b = el('button', '', label); b.setAttribute('aria-pressed', SUM.per === k);
-    b.onclick = () => { SUM.per = k; SUM.off = 0; renderSummary(); }; seg.append(b);
+    b.onclick = () => { SUM.per = k; SUM.off = TL.day ? offFor(k, TL.day) : 0; renderSummary(); }; seg.append(b);
   });
   top.append(seg);
 
   const nav = el('div', 'pnav'), prev = el('button', '', '‹'), next = el('button', '', '›');
   prev.setAttribute('aria-label', 'Earlier'); next.setAttribute('aria-label', 'Later');
   prev.disabled = !sum.first || keyOf(P.dates[0]) <= sum.first; next.disabled = isNow;
-  prev.onclick = () => { SUM.off++; renderSummary(); }; next.onclick = () => { SUM.off = Math.max(0, SUM.off - 1); renderSummary(); };
+  // stepping days here steps the timeline too
+  const step = off => { SUM.off = off; if (SUM.per === 'day') pickDay(keyOf(period('day', off).dates[0])); else renderSummary(); };
+  prev.onclick = () => step(SUM.off + 1); next.onclick = () => step(Math.max(0, SUM.off - 1));
   nav.append(prev, el('strong', '', P.label), next);
 
   const head = el('p', 'headline');
@@ -666,7 +701,7 @@ function renderSummary() {
     if (a + v) { // a bar opens its day on the timeline
       col.className = 'go'; col.tabIndex = 0; col.setAttribute('role', 'button');
       col.setAttribute('aria-label', col.title + '. Show on the timeline');
-      const go = () => { TL.day = keyOf(dayOf); renderTimeline(); $('tl').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+      const go = () => { pickDay(keyOf(dayOf)); $('tl').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
       col.onclick = go; col.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     }
     if (a) { const b = el('i'); b.style.height = (a / max * 72) + 'px'; col.append(b); }
@@ -712,6 +747,16 @@ document.querySelectorAll('.part').forEach(p => parts.observe(p));
 
 /* ---- timeline: go back day by day; a lane per camera, a dot per visit ---- */
 const TL = { day: '' };
+const fromKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+/* how far back "Who came by" has to go (days, weeks or months) to show the day k */
+function offFor(per, k) {
+  const t = new Date(); t.setHours(0, 0, 0, 0); const d = fromKey(k);
+  if (per === 'day') return Math.max(0, Math.round((t - d) / 864e5));
+  if (per === 'week') { const mon = x => addDays(x, -((x.getDay() + 6) % 7)); return Math.max(0, Math.round((mon(t) - mon(d)) / (7 * 864e5))); }
+  return Math.max(0, (t.getFullYear() - d.getFullYear()) * 12 + t.getMonth() - d.getMonth());
+}
+/* picking a day anywhere moves both the timeline and "Who came by" to it */
+function pickDay(k) { TL.day = k; SUM.off = offFor(SUM.per, k); renderTimeline(); renderSummary(); }
 // sunrise and sunset at Fern (Warwick, NY), to shade the night; good to a few minutes
 function sunTimes(d) {
   const lat = 41.26 * Math.PI / 180, lon = -74.36, rad = Math.PI / 180;
@@ -735,7 +780,7 @@ function renderTimeline() {
   const idx = days.findIndex(x => keyOf(x) === TL.day), day = days[idx];
   const onDay = evs.filter(s => s.takenAt.slice(0, 10) === TL.day).sort((a, b) => (a.takenAt < b.takenAt ? -1 : 1));
   const counts = k => { const x = sum.days[k]; return x ? [Object.values(x.ha).reduce((t, n) => t + n, 0), Object.values(x.hv).reduce((t, n) => t + n, 0)] : [0, 0]; };
-  const go = k => { TL.day = k; renderTimeline(); };
+  const go = pickDay;
 
   box.replaceChildren();
   const top = el('div', 'tltop');
@@ -813,13 +858,14 @@ function camCaption(cam) {
 const camsOf = s => (s.cameras || [s.camera]).join(' and ');
 
 function renderCams(cams) {
-  const c = $('cams'); c.replaceChildren();
+  const c = $('cams'); c.replaceChildren(); c.removeAttribute('aria-busy');
   if (!cams.length) { c.append(el('p', 'empty', 'No camera pictures yet.')); return; }
   const items = cams.map(cam => ({ animal: cam.name, camera: cam.name, takenAt: cam.takenAt, count: 1, kind: 'camera',
     caption: camCaption(cam), where: cam.check && cam.check.where, photo: cam.photo, frames: cam.frames && cam.frames.length ? cam.frames : [cam.photo] }));
   cams.forEach((cam, i) => {
     const card = el('button', 'cam'), ph = el('div', 'ph'), img = el('img'); img.alt = cam.name; ph.append(img);
-    showFirst(img, [cam.photo].concat((cam.frames || []).slice().reverse()), 640);
+    // the viewer opens on the picture this window ended up showing, not a newest one that failed
+    showFirst(img, [cam.photo].concat((cam.frames || []).slice().reverse()), 640, ref => { items[i].photo = ref; });
     card.setAttribute('aria-label', 'Open the latest pictures from ' + cam.name); card.onclick = () => openViewer(items, i);
     const t = el('div', 't'), d = toDate(cam.takenAt);
     t.append(el('strong', '', cam.name), el('span', '', d ? 'Last motion ' + ago(d) : ''));
@@ -849,18 +895,22 @@ function openViewer(list, i) {
   resetZoom(false);
   const linkable = !!(S.data && S.data.sightings.includes(s));
   $('vshare').hidden = !linkable; setLink(linkable ? s.photo : '');
+  $('vwrong').hidden = !(linkable && S.data.links); // the owner's link only
+  $('vcount').hidden = s.frames.length < 2;
   $('viewer').hidden = false;
   const k = s.frames.indexOf(s.photo);
-  setFrame(k >= 0 ? k : s.frames.length - 1);
-  $('vclose').focus();
+  setFrame(k >= 0 ? k : s.frames.length - 1, s.frames.length - 1);
+  $('vstage').focus(); // so Space plays rather than pressing a button
 }
 const stripLazy = new IntersectionObserver(es => es.forEach(e => {
   if (e.isIntersecting) { stripLazy.unobserve(e.target); show(e.target, e.target.dataset.want, 320); }
 }), { root: null, rootMargin: '0px 600px' });
-function setFrame(k) {
+/* back: how many earlier pictures to fall back to if this one can't be loaded (used on opening) */
+function setFrame(k, back) {
   const s = S.vlist[S.v]; if (!s) return;
   S.f = (k + s.frames.length) % s.frames.length;
-  const ref = s.frames[S.f], img = $('vimg');
+  const ref = s.frames[S.f], img = $('vimg'), f = S.f, n = s.frames.length;
+  $('vcount').textContent = (S.f + 1) + ' / ' + n;
   img.alt = s.animal + ', picture ' + (S.f + 1) + ' of ' + s.frames.length;
   // keep the old picture up until the new one arrives, so flipping doesn't blink
   img.dataset.ref = ref;
@@ -873,7 +923,14 @@ function setFrame(k) {
       img.src = u; img.dataset.size = String(size); img.dataset.shown = ref;
     }
     if (img.dataset.ref === ref && !S.loading) loadTag('');
-  }).catch(() => { if (img.dataset.ref === ref && !S.loading) loadTag('This picture could not be loaded.', false, true); }));
+  }).catch(() => {
+    if (img.dataset.ref !== ref) return;
+    const b = $('vstrip').children[f]; if (b) b.classList.add('bad');
+    if (back > 0 && !S.flip) { setFrame(f - 1, back - 1); return; }
+    if (!S.loading) loadTag('This picture could not be loaded.', false, true);
+  }));
+  // the next few pictures load in the background, so stepping through doesn't wait
+  if (!playing) for (let j = 1; j <= 3 && j < n; j++) photo(s.frames[(f + j) % n], 1600).catch(() => {});
   [...$('vstrip').children].forEach((b, j) => b.setAttribute('aria-current', j === S.f));
   const cur = $('vstrip').children[S.f];
   if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center', behavior: S.flip ? 'auto' : 'smooth' });
@@ -948,9 +1005,24 @@ $('vshare').onclick = async () => {
 $('vprev').onclick = () => openViewer(S.vlist, S.v - 1);
 $('vnext').onclick = () => openViewer(S.vlist, S.v + 1);
 $('vplay').onclick = flip;
+/* the owner's "Not a visit": takes it off the page and logs it (Feedback tab) as a test case for the classifier */
+$('vwrong').onclick = async () => {
+  const s = S.vlist[S.v], ids = s.ids && s.ids.length ? s.ids : [s.photo];
+  const note = window.prompt('Take "' + s.animal + '" off the page? It is saved to the Feedback tab for checking the classifier.\n\nWhat was it really? (optional)', '');
+  if (note === null) return;
+  loadTag('Taking it off…');
+  try {
+    const d = TEST ? { ok: true } : await fetch(APP + '?k=' + encodeURIComponent(KEY) + '&wrong=' + encodeURIComponent(ids.join(',')) +
+      '&note=' + encodeURIComponent(note.slice(0, 200))).then(r => r.json());
+    if (d.error) throw new Error(d.error);
+    S.data.sightings = S.data.sightings.filter(x => x.photo !== s.photo);
+    closeViewer(); render(); say('Took "' + s.animal + '" off the page and saved it to the Feedback tab.');
+  } catch (e) { loadTag('Could not take it off: ' + (e && e.message || e), false, true); }
+};
 $('vclose').onclick = closeViewer;
 document.addEventListener('keydown', e => {
   if ($('viewer').hidden) return;
+  if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (!$('vplay').hidden) flip(); return; }
   if (e.key === 'Escape') { if (Z.s > 1) resetZoom(true); else closeViewer(); }
   if (e.key === 'ArrowLeft') { stopFlip(); setFrame(S.f - 1); }
   if (e.key === 'ArrowRight') { stopFlip(); setFrame(S.f + 1); }
@@ -1048,15 +1120,35 @@ if (MODE === 'tv') {
 }
 
 /* ---- data, refreshed every 2 minutes ---- */
+// the last data this browser got, shown at once while the new copy loads
+function cached() {
+  try { const c = JSON.parse(localStorage.getItem('fern-data') || 'null'); return c && c.k === KEY.slice(-6) ? c.d : null; } catch (e) { return null; }
+}
+let opened = false;
 function load() {
-  const first = !S.data;
+  // (after the rest of this script has run: the drawing code below isn't defined yet on the first call)
+  if (!S.data && !TEST) { const c = cached(); if (c) Promise.resolve().then(() => { if (S.data) return; S.data = c; render(); if (!opened) { opened = true; openFromLink(); } }); }
   (TEST ? Promise.resolve(TEST.data()) : fetch(APP + '?data=1&k=' + encodeURIComponent(KEY)).then(r => r.json()))
     .then(d => {
       if (d.error) throw new Error(d.error);
       S.data = d; $('err').hidden = true; render();
-      if (first) openFromLink();
+      if (!TEST) try { localStorage.setItem('fern-data', JSON.stringify({ k: KEY.slice(-6), d })); } catch (e) {}
+      if (!opened) { opened = true; openFromLink(); }
     })
     .catch(e => { const b = $('err'); b.textContent = 'Could not load the animals right now: ' + (e && e.message || e); b.hidden = MODE === 'tv'; });
+}
+function say(text) { const n = $('note'); n.textContent = text; n.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { n.hidden = true; }, 8000); }
+/* how fresh the camera pictures are: when the recorder last uploaded anything, and when the data was made */
+function renderSync(d) {
+  const box = $('sync'), up = d.syncedAt ? new Date(d.syncedAt) : null, made = d.now ? new Date(d.now) : null;
+  box.hidden = !up && !made; if (box.hidden) return;
+  box.replaceChildren();
+  if (up) {
+    const hrs = (Date.now() - up) / 3600e3;
+    box.classList.toggle('late', hrs > 3);
+    box.append('The recorder last sent pictures ', el('b', '', ago(up)), hrs > 3 ? '. Newer motion shows up once it catches up. ' : '. ');
+  }
+  if (made) box.append('Checked for new pictures ' + ago(made) + '.');
 }
 /* someone shared one visit with you (no code): show just that one */
 function loadOne() {

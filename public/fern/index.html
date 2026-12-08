@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Animals at Fern</title>
+<meta name="apple-mobile-web-app-title" content="Fern">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d3324">
+<link rel="apple-touch-icon" href="/fern/apple-touch-icon.png">
+<link rel="icon" href="/fern/apple-touch-icon.png">
+<link rel="preconnect" href="https://lh3.googleusercontent.com">
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm and playful, calm enough for a wall display; written for a five-year-old
+   IDEA: a trail-camera field journal: every visit is a snapshot card with the animal's name in big letters
+   PICTURE: the latest visitor, huge, with a flipbook of the visit; empty state is a drawn woods scene
+   COLOUR and TYPE: deep forest green, fern green, sunny yellow accent on paper white; Fredoka + Nunito
+   LAYOUT: slim forest header and a sticky section nav; Latest (camera windows, weather), Timeline (day lanes beside the
+   day/week/month tally), Events (latest animal, then type and kind filters and the gallery); ?mode=tv is a full-screen slideshow */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbfcf6,#0e1a12);--ink:light-dark(#16261a,#eef4ea);--soft:light-dark(#566a5a,#a7b9aa);
+  --card:light-dark(#ffffff,#16261b);--line:light-dark(#e1e8d6,#26392b);
+  --display:Fredoka,Nunito,system-ui,sans-serif;--forest:#173a24;--fern:light-dark(#3d8a22,#86c964);--sun:#ffc93c;--sunink:#3a2a00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--display);line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+img{display:block;max-width:100%}
+.band{padding:clamp(14px,2.2vw,28px) max(3vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+
+.top{background:var(--forest);color:#f3f8ee;position:relative;overflow:hidden}
+.top.band{padding-top:clamp(12px,1.6vw,18px);padding-bottom:clamp(12px,1.6vw,18px)}
+.top .wrap{display:flex;align-items:center;gap:12px 18px}
+.top .name{flex:1;min-width:0}
+.top .name{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap}
+.top h1{font-size:clamp(28px,3.6vw,40px);font-weight:700;letter-spacing:-.3px}
+.top p{margin:0;font-size:17px;color:#cfe3c4}
+.theme{flex:none;display:inline-flex;align-items:center;gap:8px;font:inherit;font-weight:800;font-size:14px;color:#f3f8ee;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 14px 7px 11px;cursor:pointer}
+.theme svg{width:18px;height:18px;display:block}
+@media(max-width:600px){.top .wrap{align-items:flex-start}
+  .theme{width:44px;height:44px;padding:0;justify-content:center;margin-top:-2px}.theme span{display:none}.theme svg{width:20px;height:20px}}
+.theme:hover{background:rgba(255,255,255,.18)}
+.theme:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.side{display:grid;gap:clamp(14px,1.8vw,20px);align-content:start}
+.scene{margin:0;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.scene svg{display:block;width:100%;height:auto}
+.scene figcaption{padding:10px 16px 12px}
+.scene .wxline{display:flex;align-items:baseline;gap:10px}
+.scene .wxline b{font-family:var(--display);font-size:30px;font-weight:600;line-height:1}
+.scene .wxline span{font-weight:800;color:var(--soft)}
+.scene p{margin:4px 0 0;font-weight:700;font-size:17px}
+.fall{animation:fall 1.6s linear infinite}
+.fall.snow{animation-duration:4s}
+@keyframes fall{from{transform:translateY(-14px)}to{transform:translateY(14px)}}
+.twinkle circle,.firefly{animation:blink 1.6s ease-in-out infinite}
+.burst{animation:burst 2.4s ease-out infinite}
+@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes burst{0%{transform:scale(.2);opacity:0}20%{opacity:1}80%{transform:scale(1);opacity:.9}100%{transform:scale(1.1);opacity:0}}
+
+.hero{display:grid;gap:14px}
+.waiting{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 20px}
+.waiting h2{font-size:clamp(28px,3vw,38px);margin:8px 0 4px;color:var(--fern)}
+.waiting p{margin:0;font-size:18px;max-width:52ch}
+.herotext{display:flex;align-items:end;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;padding:0 4px}
+.frame{display:block;width:100%;background:var(--card);border-radius:22px;padding:10px;box-shadow:0 10px 30px rgba(20,40,20,.18);transform:rotate(-.6deg)}
+.frame .ph{aspect-ratio:16/9;max-height:min(52vh,520px);width:100%;border-radius:14px;overflow:hidden;background:var(--line);position:relative}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph img:not([src]){visibility:hidden}
+.ph:has(img:not([src])){background:linear-gradient(100deg,var(--line) 40%,color-mix(in srgb,var(--line) 70%,#fff 8%) 50%,var(--line) 60%) 0 0/300% 100%;animation:wait 1.6s linear infinite}
+@keyframes wait{to{background-position:-150% 0}}
+.ph.nopic{animation:none;display:grid;place-items:center}
+.ph.nopic::after{content:'No picture';color:var(--soft);font-size:.9rem}
+.ph .spin{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-weight:700}
+.kicker{display:inline-block;background:var(--sun);color:var(--sunink);font-weight:800;border-radius:999px;padding:4px 14px;font-size:15px}
+.hero h2{font-size:clamp(32px,4.2vw,52px);margin:8px 0 4px;color:var(--fern)}
+.hero .when{font-size:17px;font-weight:700;margin:0;color:var(--soft)}
+.hero .cap{font-size:19px;margin:6px 0 0;max-width:46ch}
+.btn{background:var(--fern);color:#fff;border:0;border-radius:999px;padding:12px 22px;font-weight:800;min-height:48px}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+
+h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
+/* the page in three parts: Latest, Timeline, Events */
+.secnav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:8px max(3vw,14px)}
+.secnav .wrap{display:flex;gap:6px}
+.secnav a{color:var(--ink);text-decoration:none;font-weight:800;border-radius:999px;padding:7px 16px;min-height:22px}
+.secnav a:hover{background:var(--line)}
+.secnav a[aria-current=true]{background:light-dark(var(--forest),var(--sun));color:light-dark(#fff,var(--sunink))}
+.secnav a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.part{scroll-margin-top:56px}
+.part+.part{border-top:1px solid var(--line)}
+.parthead{display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;margin-bottom:clamp(12px,1.6vw,18px)}
+.parthead h2{font-size:clamp(30px,3.4vw,40px)}
+.parthead p{margin:0;color:var(--soft);font-weight:700;max-width:60ch}
+.latest{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:clamp(14px,2vw,24px);align-items:start}
+.tlwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:clamp(14px,2vw,24px);align-items:start}
+@media(max-width:960px){.latest,.tlwrap{grid-template-columns:minmax(0,1fr)}}
+#events .hero{margin-bottom:clamp(14px,2vw,22px)}
+@media(min-width:861px){#events .hero:has(.frame){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:24px}
+  #events .hero .frame .ph{max-height:340px}
+  #events .hero .herotext{flex-direction:column;align-items:flex-start}}
+.filters{display:grid;gap:10px;margin:0 0 6px}
+.types{justify-self:start;flex-wrap:wrap}
+.chips[hidden],.types[hidden]{display:none}
+.types button{min-height:44px;padding:8px 18px;font-size:16px}
+.types button small{font-weight:800;opacity:.7;margin-left:6px}
+.types button:disabled{opacity:.45;cursor:default}
+.cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.cam{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.cam .ph{aspect-ratio:16/9;background:var(--line);position:relative}
+.cam div.t{padding:10px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cam strong{font-family:var(--display);font-size:20px}
+.cam span{color:var(--soft);font-weight:700}
+
+.bar{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.bar h2.sec{margin:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;min-height:44px}
+.chip[aria-pressed=true]{background:var(--forest);border-color:var(--forest);color:#fff}
+.camrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 4px}.camrow>span{font-weight:800;color:var(--soft)}
+.camchip[aria-pressed=false]{text-decoration:line-through;opacity:.65}
+.day{font-family:var(--display);font-size:20px;margin:16px 0 8px;color:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;text-align:left;padding:0;color:inherit;display:flex;flex-direction:column;justify-content:flex-start}
+.card .ph{aspect-ratio:4/3;background:var(--line);position:relative}
+.card .t{padding:8px 12px 10px}
+.card h3{font-size:20px;color:var(--fern)}
+.card.visitor h3{color:var(--ink)}
+.tag{position:absolute;bottom:10px;left:10px;background:rgba(10,20,12,.72);color:#fff;font-weight:800;border-radius:999px;padding:2px 10px;font-size:13px}
+button.cam{padding:0;text-align:left;color:inherit;font:inherit}
+.card p{margin:4px 0 0;color:var(--soft);font-weight:700;font-size:15px}
+.badge{position:absolute;top:10px;left:10px;background:var(--sun);color:var(--sunink);font-weight:800;border-radius:999px;padding:2px 10px;font-size:14px}
+.empty{color:var(--soft);font-size:19px}
+
+.viewer{position:fixed;inset:0;background:#060e08;color:#fff;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;z-index:10;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.viewer[hidden]{display:none}
+.stage{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:12px}
+.stage img{max-height:100%;width:auto;max-width:100%;object-fit:contain;transform-origin:center center;cursor:zoom-in;-webkit-user-drag:none}
+.stage img:not([src]){visibility:hidden}
+.stage.zoomed img{cursor:grab}
+.stage img.anim{transition:transform .22s ease}
+.zoomtag{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.55);border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;pointer-events:none}
+.vload{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.66);border-radius:999px;padding:9px 16px;font-weight:800;font-size:15px;white-space:nowrap;pointer-events:none}
+.vload[hidden]{display:none}
+.vload i{display:block;width:90px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}
+.vload i[hidden]{display:none}
+.vload b{display:block;height:100%;width:0;background:var(--sun);transition:width .2s}
+.spin[hidden]{display:none}
+.spin{display:block;flex:none;width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stage.waiting img{opacity:.55;transition:opacity .2s}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 2px;max-width:1240px;width:100%;margin:0 auto;scrollbar-width:thin}
+.strip[hidden]{display:none}
+.strip button{flex:0 0 auto;width:88px;aspect-ratio:16/9;padding:0;border:3px solid transparent;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08);opacity:.6}
+.strip button[aria-current=true]{border-color:var(--sun);opacity:1}
+.strip img{width:100%;height:100%;object-fit:cover}
+.strip img:not([src]){visibility:hidden}
+.viewer .info{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between;padding:10px 6px 4px;max-width:1240px;width:100%;margin:0 auto}
+.viewer .hint{color:#b9c9bb;font-size:14px}
+.viewer #vwhere{color:var(--sun);font-weight:700}
+.viewer h3{font-size:clamp(28px,4vw,40px);color:var(--sun)}
+.viewer p{margin:4px 0 0}
+.ctl{display:flex;gap:10px;flex-wrap:wrap}
+.ctl button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:800;min-height:48px}
+
+footer{color:var(--soft);font-size:14px;text-align:center;padding:8px 16px 28px}
+.about{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 18px}
+.about summary{font-family:var(--display);font-weight:600;font-size:22px;cursor:pointer;min-height:36px}
+.about p{max-width:46em;margin:10px 0 4px;color:var(--soft)}
+.links{list-style:none;margin:10px 0 2px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.links a{display:block;height:100%;box-sizing:border-box;border:2px solid var(--line);border-radius:14px;padding:10px 14px;color:var(--ink);text-decoration:none;font-weight:800}
+.links a:hover,.links a:focus-visible{border-color:var(--fern)}
+.links small{display:block;font-weight:600;color:var(--soft);font-size:14px;margin-top:2px}
+
+/* summary: a tally sheet of who came by, for a day, a week or a month */
+.sum{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 18px 14px;display:grid;gap:12px}
+.sumtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sumtop h2{font-size:26px}
+.seg{display:inline-flex;background:var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;color:var(--ink);font-weight:800;border-radius:999px;padding:6px 14px;min-height:36px}
+.seg button[aria-pressed=true]{background:light-dark(var(--forest),var(--sun));color:light-dark(#fff,var(--sunink))}
+.pnav{display:flex;align-items:center;gap:8px}
+.pnav strong{font-family:var(--display);font-weight:600;font-size:20px;flex:1}
+.pnav button{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:transparent;color:var(--ink);font-size:20px;font-weight:800;line-height:1}
+.pnav button:disabled{opacity:.3;cursor:default}
+.headline{margin:0;font-size:18px;font-weight:700;color:var(--soft)}
+.headline b{font-family:var(--display);font-size:44px;line-height:1;color:var(--fern);margin-right:8px;font-weight:600}
+.headline small{display:block;font-size:16px;color:var(--ink);margin-top:4px}
+.tallies{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.tallies li{display:grid;grid-template-columns:minmax(84px,auto) 1fr auto;align-items:center;gap:12px;font-weight:800}
+.tallies li.visitor{border-top:1px dashed var(--line);padding-top:6px}
+.tallies li.visitor~li.visitor{border-top:0;padding-top:0}
+.tallies svg{height:24px;width:auto;max-width:100%;overflow:visible}
+.tallies .n{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
+.chart{display:grid;gap:4px}
+.bars{display:flex;align-items:end;gap:2px;height:76px;border-bottom:2px solid var(--line)}
+.bars span{flex:1;display:flex;flex-direction:column-reverse;min-height:2px}
+.bars i{display:block;background:var(--fern);border-radius:3px 3px 0 0}
+.bars i.v{background:var(--soft);opacity:.55}
+.bars i+i{border-radius:3px 3px 0 0;margin-bottom:1px}
+.axis{display:flex;font-size:13px;color:var(--soft);font-weight:700}
+.axis span{flex:1;white-space:nowrap;overflow:visible}
+.sumfoot{margin:0;color:var(--soft);font-size:15px}
+.bars span.go{cursor:pointer;border-radius:3px}.bars span.go:hover{background:color-mix(in srgb,var(--line) 60%,transparent)}
+.bars span.go:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+
+/* timeline: one day, a lane per camera */
+.tl{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 18px;display:grid;gap:12px}
+.tltop{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.tltop .pnav{margin-right:auto}
+.tltop .pnav{flex:0 1 auto;min-width:min(100%,330px)}
+.tltop .pnav strong{text-align:center}
+.tltoday{border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 14px;font-weight:800;min-height:40px}
+.days{position:relative;display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin;scroll-snap-type:x proximity}
+.days button{flex:0 0 52px;scroll-snap-align:end;display:grid;justify-items:center;gap:1px;padding:6px 0 7px;border:2px solid var(--line);border-radius:14px;background:transparent;color:var(--ink);font-weight:800;line-height:1.15}
+.days small{font-size:12px;color:var(--soft)}
+.days b{font-family:var(--display);font-weight:600;font-size:19px}
+.days i{display:flex;gap:2px;height:7px;align-items:center}
+.days i u{display:block;width:6px;height:6px;border-radius:50%;background:var(--fern)}
+.days i u.v{background:var(--soft);opacity:.7}
+.days button[aria-pressed=true]{background:light-dark(var(--forest),var(--sun));border-color:transparent;color:light-dark(#fff,var(--sunink))}
+.days button[aria-pressed=true] small{color:inherit;opacity:.8}
+.days button[aria-pressed=true] u{background:currentColor}
+.lanes{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:6px;align-items:center}
+.lanes>b{font-weight:800;font-size:15px;white-space:nowrap}
+.lane{position:relative;height:36px;border-radius:10px;background:var(--line);overflow:hidden}
+.lane .night{position:absolute;top:0;bottom:0;background:light-dark(rgba(23,58,36,.09),rgba(0,0,0,.22))}
+.lane .tick{position:absolute;top:0;bottom:0;width:1px;background:var(--card);opacity:.7}
+.lane .now{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);z-index:1}
+.lane button{position:absolute;top:6px;height:24px;min-width:24px;border-radius:12px;border:2px solid var(--card);background:var(--fern);padding:0;z-index:2;transform:translateX(-12px)}
+.lane button.v{background:light-dark(#6d7d70,#b5c4b8)}
+.lane button:hover,.lane button:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+.tlaxis{position:relative;height:18px;font-size:13px;font-weight:700;color:var(--soft)}
+.tlaxis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.tlaxis span:first-child{transform:none}.tlaxis span:last-child{transform:translateX(-100%)}
+.tllist{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.tllist button{width:100%;display:grid;grid-template-columns:5.2em 14px minmax(0,1fr);gap:10px;align-items:center;text-align:left;border:0;background:transparent;color:var(--ink);padding:7px 6px;border-radius:10px;font-weight:700}
+.tllist button:hover{background:var(--line)}
+.tllist time{color:var(--soft);font-variant-numeric:tabular-nums}
+.tllist u{width:12px;height:12px;border-radius:50%;background:var(--fern)}
+.tllist u.v{background:light-dark(#6d7d70,#b5c4b8)}
+.tllist span small{color:var(--soft);font-weight:700}
+.tlnote{margin:0;color:var(--soft);font-size:15px}
+@media(max-width:600px){.lanes>b{font-size:13px}.tl{padding:14px 12px}.tltop .pnav{min-width:100%}}
+@media(max-width:600px){.cams{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:80%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+  .cam{scroll-snap-align:start}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card h3{font-size:17px}.card p{font-size:13px}}
+.err{background:#fff3cd;color:#5a4200;border-radius:12px;padding:12px 16px;margin:16px auto;max-width:1240px}
+
+/* TV mode: one big visitor at a time */
+body.tv{background:var(--forest);color:#fff;height:100vh;overflow:hidden}
+body.tv .home{display:none}
+.tvstage{display:none}
+body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0,1fr) auto}
+.tvstage .ph{position:relative;overflow:hidden;background:#0b160e}
+.tvstage .ph img{width:100%;height:100%;object-fit:cover;transition:opacity .8s}
+.tvstage .cap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 32px 22px;background:var(--forest);flex-wrap:wrap}
+.tvstage h2{font-size:clamp(40px,7vw,80px);color:var(--sun)}
+.tvstage p{margin:6px 0 0;font-size:clamp(18px,2.4vw,28px)}
+.tvstage .side{text-align:right;font-weight:800;font-size:clamp(16px,2vw,24px)}
+.tvstage .clock{font-family:var(--display);font-size:clamp(34px,5vw,60px)}
+@media(max-width:760px){.frame{transform:none}}
+@media(prefers-reduced-motion:reduce){.ph{animation:none!important}.frame{transform:none}.tvstage .ph img{transition:none}.fall,.twinkle circle,.firefly,.burst{animation:none}.spin{animation-duration:2.4s}}
+</style>
+</head>
+<body>
+
+<header class="top band home">
+  <div class="wrap">
+    <div class="name"><h1>Animals at Fern</h1><p id="sub">Who came to visit?</p></div>
+    <button class="theme" id="theme" type="button"></button>
+  </div>
+</header>
+<script>
+/* dark unless light was picked; remembered on this device */
+(function () {
+  const b = document.getElementById('theme');
+  const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>';
+  let t = 'dark'; try { t = localStorage.getItem('fern-theme') || 'dark'; } catch (e) {}
+  const set = v => { t = v; document.documentElement.style.colorScheme = v;
+    const label = v === 'dark' ? 'Light mode' : 'Dark mode';
+    b.innerHTML = (v === 'dark' ? SUN : MOON) + '<span>' + label + '</span>';
+    b.setAttribute('aria-label', 'Switch to ' + label.toLowerCase());
+    try { localStorage.setItem('fern-theme', v); } catch (e) {} };
+  set(t); b.onclick = () => set(t === 'dark' ? 'light' : 'dark');
+})();
+</script>
+
+<main class="home">
+  <div id="err" class="err" hidden></div>
+  <nav class="secnav" aria-label="Sections"><div class="wrap">
+    <a href="#latest">Latest</a><a href="#timeline">Timeline</a><a href="#events">Events</a>
+  </div></nav>
+
+  <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
+    <div class="parthead"><h2 id="h-latest">Latest</h2>
+      <p>The newest pictures from each camera, straight from the recorder, before Claude checks them.</p></div>
+    <div class="latest">
+      <div class="cams" id="cams"><p class="empty">Loading the cameras…</p></div>
+      <figure class="scene" id="scene"></figure>
+    </div>
+  </div></section>
+
+  <section class="band part" id="timeline" aria-labelledby="h-timeline"><div class="wrap">
+    <div class="parthead"><h2 id="h-timeline">Timeline</h2>
+      <p>Go back day by day. Each dot is a visit: green for animals, gray for people and vehicles.</p></div>
+    <div class="tlwrap">
+      <div class="tl" id="tl"></div>
+      <aside class="sum" id="sum" aria-label="Who came by"></aside>
+    </div>
+  </div></section>
+
+  <section class="band part" id="events" aria-labelledby="h-events"><div class="wrap">
+    <div class="parthead"><h2 id="h-events">Events</h2>
+      <p>What Claude picked out of the camera alerts: animals, people and vehicles. Rain, snow, wind and lights are left out.</p></div>
+    <div class="hero" id="hero"><p class="empty">Looking for visitors…</p></div>
+    <div class="filters">
+      <div class="seg types" id="types" role="group" aria-label="Type of event"></div>
+      <div class="chips" id="chips" aria-label="Kind of animal"></div>
+      <div class="camrow" id="camrow" hidden><span>Cameras</span><div class="chips" id="camchips"></div></div>
+    </div>
+    <div id="gallery"></div>
+  </div></section>
+  <section class="band" style="padding-top:0"><div class="wrap">
+    <details class="about" id="about"><summary>About this app</summary>
+      <p>The recorder at Fern uploads the cameras' motion pictures to Google Drive. Every 5 minutes a small Google
+        Apps Script program sends the new ones to Claude (Anthropic's Haiku model), which picks out animals, people and
+        vehicles and skips rain, snow, wind in the trees and lights. What it keeps shows up here. Claude can make
+        mistakes, and the recorder sends its pictures several hours late.</p>
+      <ul class="links" id="links" hidden></ul>
+    </details>
+  </div></section>
+  <footer>Pictures from the cameras at Fern.</footer>
+</main>
+
+<div class="viewer home" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Picture">
+  <div class="stage" id="vstage"><img id="vimg" alt="" draggable="false"><span class="zoomtag" id="vzoom" hidden></span>
+    <div class="vload" id="vload" hidden role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span id="vloadtxt"></span><i id="vloadbar" hidden><b></b></i></div></div>
+  <div class="strip" id="vstrip" aria-label="Pictures from this visit, in order"></div>
+  <div class="info">
+    <div><h3 id="vtitle"></h3><p id="vwhen"></p><p id="vcap"></p><p id="vwhere" hidden></p>
+      <p class="hint" id="vhint">Tap the picture to zoom in. Pinch or drag to look around.</p></div>
+    <div class="ctl">
+      <button id="vprev" aria-label="Previous visitor">Back</button>
+      <button id="vplay">Play the visit</button>
+      <button id="vnext" aria-label="Next visitor">Next</button>
+      <button id="vshare">Share</button>
+      <button id="vclose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="tvstage" id="tv">
+  <div class="ph"><img id="tvimg" alt=""></div>
+  <div class="cap">
+    <div><h2 id="tvtitle">Animals at Fern</h2><p id="tvcap">Watching for visitors…</p></div>
+    <div class="side"><div class="clock" id="tvclock"></div><div id="tvtally"></div></div>
+  </div>
+</div>
+
+<script>
+{
+/* Lives at explore.photo/fern?k=<private code>. The data comes from the Apps Script project
+   (one JSON file the 5-minute check prepares); photos load straight from Google Drive's image
+   servers. FERN_TEST is set only by tools/preview.py, for designing with made-up data. */
+const APP = 'https://script.google.com/macros/s/AKfycbxjQr69fVUzga3ChN2G7yvcmzzFeYbMgPNbL2wzamqOzEGKKED8JqIj_mcQnDxLCWSd/exec';
+const TEST = window.FERN_TEST;
+const Q = new URLSearchParams(location.search);
+const MODE = Q.get('mode') === 'tv' ? 'tv' : 'home';
+// your private code: from the link, or remembered from the last time you opened it here
+const okKey = k => /^[A-Za-z0-9]{8,64}$/.test(k || '');
+let saved = ''; try { saved = localStorage.getItem('fern-k') || ''; } catch (e) {}
+const KEY = TEST ? (Q.get('nokey') ? '' : 'preview') : okKey(Q.get('k')) ? Q.get('k') : okKey(saved) ? saved : '';
+if (KEY && !TEST && KEY !== saved) try { localStorage.setItem('fern-k', KEY); } catch (e) {}
+// a shared visit: ?v=<photo id> (what Share sends) or #v=<photo id>
+const qv = Q.get('v') || '', hv = (/^#v=([\w-]+)$/.exec(location.hash) || [])[1] || '';
+const V = /^[\w-]{1,80}$/.test(qv) ? qv : hv;
+const DEBUG = Q.get('debug') === '1'; // ?debug=1 shows a log on the page, for fixing problems
+document.body.className = MODE;
+if (!KEY && !V) {
+  document.body.innerHTML = '<p style="font:18px system-ui;margin:4em auto;max-width:26em;padding:0 1.2em">This page needs its private link. Ask whoever runs Animals at Fern to send it to you.</p>';
+  throw new Error('no private code');
+}
+if (DEBUG) { const pre = document.createElement('pre'); pre.id = 'dbg'; pre.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:45vh;overflow:auto;margin:0;padding:6px;font:11px/1.3 monospace;background:#000c;color:#9f9;z-index:99;white-space:pre-wrap';
+  document.addEventListener('DOMContentLoaded', () => document.body.append(pre));
+  const orig = console.log; console.log = (...a) => { orig(...a); const p = document.getElementById('dbg'); if (p) p.textContent += a.join(' ') + '\n'; };
+  window.onerror = (m) => console.log('ERROR', m); }
+const $ = id => document.getElementById(id);
+const S = { type: 'All', hideCams: new Set(JSON.parse(localStorage.getItem('fern-hidden-cams') || '[]')), data: null, filter: 'All', photos: new Map(), ready: new Set(), list: [], vlist: [], v: -1, f: 0, flip: null, loading: 0, tv: 0 };
+const isAnimal = s => s.kind !== 'visitor';
+
+/* ---- photos: plain images from Google Drive, at the width asked for ---- */
+const photoUrl = TEST ? TEST.photo : (id, size) => 'https://lh3.googleusercontent.com/d/' + id + '=w' + size;
+/* resolves once the picture has arrived, so Play can wait for its frames */
+function photo(ref, size) {
+  const k = ref + '@' + size;
+  if (!S.photos.has(k)) {
+    S.photos.set(k, new Promise((ok, no) => {
+      const im = new Image(); let retried = false;
+      im.crossOrigin = 'anonymous'; // Google's image server allows it, so a cut-off picture can be spotted
+      im.onload = () => {
+        if (cutOff(im)) {
+          // Google sometimes serves a picture before the recorder finished uploading it: flat gray below
+          // the top. Ask once more past the browser's copy (a size 1 pixel wider), then give up.
+          if (!retried) { retried = true; im.src = photoUrl(ref, size + 1); return; }
+          S.photos.delete(k); no(new Error('Picture not available')); return;
+        }
+        S.ready.add(k); ok(im.src);
+      };
+      im.onerror = () => { S.photos.delete(k); no(new Error('Picture not available')); };
+      im.src = photoUrl(ref, size);
+    }));
+  }
+  return S.photos.get(k);
+}
+// true when the bottom of a picture is the flat gray a half-uploaded JPEG leaves
+const probe = document.createElement('canvas'); probe.width = 16; probe.height = 9;
+function cutOff(im) {
+  try {
+    const c = probe.getContext('2d', { willReadFrequently: true }); c.drawImage(im, 0, 0, 16, 9);
+    const px = c.getImageData(0, 7, 16, 2).data;
+    for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - 128) > 6 || Math.abs(px[i + 1] - 128) > 6 || Math.abs(px[i + 2] - 128) > 6) return false;
+    return true;
+  } catch (e) { return false; } // can't read it: assume it's fine
+}
+function show(img, ref, size) {
+  img.dataset.ref = ref + '@' + size;
+  photo(ref, size).then(url => {
+    if (DEBUG) console.log('[fern] photo', size, typeof url, url && url.length, String(url).slice(0, 30), img.dataset.ref === ref + '@' + size); // DEBUG
+    if (DEBUG) { img.onload = () => console.log('[fern] drawn', size, img.naturalWidth); img.onerror = () => console.log('[fern] could not draw', size); }
+    if (img.dataset.ref === ref + '@' + size && url) img.src = url;
+  }).catch(e => { if (DEBUG) console.log('[fern] failed', size, e && e.message); img.alt = 'Picture not available';
+    if (img.dataset.ref === ref + '@' + size && img.parentNode && img.parentNode.classList.contains('ph')) img.parentNode.classList.add('nopic'); });
+}
+// the first of `refs` that loads (a camera's newest picture, else the ones before it), so a window always has a picture
+function showFirst(img, refs, size) {
+  const list = refs.filter((r, i) => r && refs.indexOf(r) === i);
+  const next = i => {
+    if (i >= list.length) { if (img.parentNode) img.parentNode.classList.add('nopic'); return; }
+    img.dataset.ref = list[i] + '@' + size;
+    photo(list[i], size).then(url => { if (img.dataset.ref === list[i] + '@' + size) img.src = url; }).catch(() => next(i + 1));
+  };
+  next(0);
+}
+const lazy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { lazy.unobserve(e.target); show(e.target, e.target.dataset.want, 640); }
+}), { rootMargin: '400px' });
+
+/* ---- words for kids ---- */
+function toDate(s) { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null; }
+function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function dayName(d) {
+  const t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+  if (dayKey(d) === dayKey(t)) return 'Today';
+  if (dayKey(d) === dayKey(y)) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+function clock(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+function when(d) { return d ? dayName(d) + ' at ' + clock(d) : ''; }
+/* an event joins several visits: "4:58 to 6:16 PM · 16 visits" */
+function span(s) {
+  const t = toDate(s.takenAt), e = s.visits > 1 ? toDate(s.endAt) : null;
+  if (!t) return '';
+  if (!e || clock(e) === clock(t)) return clock(t) + (s.visits > 1 ? ' · ' + s.visits + ' visits' : '');
+  const a = clock(t), b = clock(e), same = /[AP]M$/i.test(a) && a.slice(-2) === b.slice(-2);
+  return (same ? a.slice(0, -3) : a) + ' to ' + b + ' · ' + s.visits + ' visits';
+}
+function ago(d) {
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); return h < 24 ? h + (h === 1 ? ' hour ago' : ' hours ago') : when(d);
+}
+const ONE = { People: 'Person', Vehicles: 'Vehicle' };
+function plural(g, n) { if (ONE[g]) return n === 1 ? ONE[g] : g; return n === 1 ? g : (/(Deer|Fish|Sheep|Moose)$/i.test(g) ? g : /(s|x|ch|sh)$/i.test(g) ? g + 'es' : /[^aeiou]y$/i.test(g) ? g.slice(0, -1) + 'ies' : g + 's'); }
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/* ---- render ---- */
+function render() {
+  // cameras you switched off (remembered on this device) drop out of everything below
+  const d = S.data, all = d.sightings.filter(s => !S.hideCams.has(s.camera));
+  const camNames = [...new Set(d.sightings.map(s => s.camera))].sort();
+  const camchips = $('camchips'); camchips.replaceChildren(); $('camrow').hidden = camNames.length < 2;
+  camNames.forEach(c => {
+    const b = el('button', 'chip camchip', c), on = !S.hideCams.has(c);
+    b.setAttribute('aria-pressed', on); b.title = on ? 'Hide visits from ' + c : 'Show visits from ' + c;
+    b.onclick = () => { on ? S.hideCams.add(c) : S.hideCams.delete(c);
+      localStorage.setItem('fern-hidden-cams', JSON.stringify([...S.hideCams])); render(); };
+    camchips.append(b);
+  });
+  const today = all.filter(s => { const t = toDate(s.takenAt); return t && dayKey(t) === dayKey(new Date()); });
+  const tv = today.filter(s => !isAnimal(s)).length;
+  $('sub').textContent = today.some(isAnimal) ? 'Who came to visit today?'
+    : tv ? 'No animals yet today, but ' + (tv === 1 ? 'someone stopped by.' : tv + ' visitors stopped by.') : 'No animals yet today. The cameras are watching!';
+
+  renderHero(all.find(isAnimal));
+  renderScene(d.weather, today);
+  renderSummary();
+  renderCams(d.cameras);
+  renderTimeline();
+  renderLinks(d.links);
+
+  // Events: first the type (animals, people, vehicles), then for animals which kind
+  const typeOf = s => isAnimal(s) ? 'Animals' : s.group === 'People' ? 'People' : 'Vehicles';
+  const types = ['All', 'Animals', 'People', 'Vehicles']; // always all four, so you can see what there is and isn't
+  if (S.type !== 'All' && !all.some(s => typeOf(s) === S.type)) S.type = 'All';
+  const tbox = $('types'); tbox.replaceChildren();
+  types.forEach(t => {
+    const n = t === 'All' ? all.length : all.filter(s => typeOf(s) === t).length;
+    const b = el('button', '', t); b.append(el('small', '', String(n)));
+    b.setAttribute('aria-pressed', t === S.type); b.setAttribute('aria-label', t + ', ' + n); b.disabled = !n && t !== 'All';
+    b.onclick = () => { S.type = t; S.filter = 'All'; render(); }; tbox.append(b);
+  });
+  const ofType = all.filter(s => S.type === 'All' || typeOf(s) === S.type);
+  const kinds = S.type === 'Animals' ? [...new Set(ofType.map(s => s.group))].sort() : [];
+  if (!kinds.includes(S.filter)) S.filter = 'All';
+  const chips = $('chips'); chips.replaceChildren(); chips.hidden = kinds.length < 2;
+  ['All'].concat(kinds).forEach(g => {
+    const b = el('button', 'chip', g === 'All' ? 'All animals' : g); b.setAttribute('aria-pressed', g === S.filter);
+    b.onclick = () => { S.filter = g; render(); }; chips.append(b);
+  });
+
+  S.list = ofType.filter(s => S.filter === 'All' || s.group === S.filter);
+  const gal = $('gallery'); gal.replaceChildren();
+  if (!S.list.length) { gal.append(el('p', 'empty', all.length ? 'Nothing of this kind yet.' : 'No pictures yet. Check back soon!')); }
+  let lastDay = '', grid = null;
+  S.list.forEach((s, i) => {
+    const t = toDate(s.takenAt), dn = t ? dayName(t) : '';
+    if (dn !== lastDay) { gal.append(el('h3', 'day', dn)); grid = el('div', 'grid'); gal.append(grid); lastDay = dn; }
+    const c = el('button', isAnimal(s) ? 'card' : 'card visitor'); c.onclick = () => openViewer(S.list, i);
+    const ph = el('div', 'ph'), img = el('img'); img.alt = s.animal; img.dataset.want = s.photo; lazy.observe(img); ph.append(img);
+    if (s.count > 1) ph.append(el('span', 'badge', s.count + (isAnimal(s) ? ' of them' : '')));
+    if (!isAnimal(s)) ph.append(el('span', 'tag', s.group === 'People' ? 'Person' : 'Vehicle'));
+    const tx = el('div', 't'); tx.append(el('h3', '', s.animal), el('p', '', span(s) + ' · ' + camsOf(s)));
+    c.append(ph, tx); grid.append(c);
+  });
+  if (MODE === 'tv') renderTv();
+}
+
+function renderHero(s) {
+  const h = $('hero'); h.replaceChildren();
+  if (!s) {
+    const w = el('div', 'waiting');
+    w.append(el('span', 'kicker', 'Waiting for animals'), el('h2', '', 'Who will come by?'),
+      el('p', '', 'Deer, foxes, turkeys and birds visit Fern. When the cameras see one, it shows up right here.'));
+    h.append(w); return;
+  }
+  const t = toDate(s.takenAt);
+  const f = el('button', 'frame'); f.style.border = '0'; f.setAttribute('aria-label', 'Open the picture');
+  const open = () => openViewer(S.list.indexOf(s) >= 0 ? S.list : [s], Math.max(0, S.list.indexOf(s)));
+  f.onclick = open;
+  const ph = el('div', 'ph'), img = el('img'); img.alt = s.animal; ph.append(img); f.append(ph); show(img, s.photo, 1600);
+  const tx = el('div', 'herotext'), words = el('div');
+  words.append(el('span', 'kicker', 'Latest animal'), el('h2', '', s.count > 1 ? s.count + ' × ' + s.animal : s.animal),
+    el('p', 'when', (t ? dayName(t) + ', ' : '') + span(s) + ' · ' + camsOf(s)), el('p', 'cap', s.caption));
+  tx.append(words);
+  if (s.frames.length > 1) { const b = el('button', 'btn', 'Play the visit'); b.onclick = () => { open(); flip(); }; tx.append(b); }
+  h.append(f, tx);
+}
+
+/* ---- summary: who came by in a day, a week or a month ---- */
+const SUM = { per: 'day', off: 0 };
+const pad2 = n => String(n).padStart(2, '0');
+const keyOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const short = d => d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+function period(per, off) {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  if (per === 'day') {
+    const d = addDays(t, -off);
+    return { dates: [d], byHour: true,
+      label: off === 0 ? 'Today' : off === 1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) };
+  }
+  if (per === 'week') {
+    const mon = addDays(t, -((t.getDay() + 6) % 7) - 7 * off), dates = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(mon, i));
+    return { dates, label: off === 0 ? 'This week' : off === 1 ? 'Last week' : short(dates[0]) + ' to ' + short(dates[6]) };
+  }
+  const first = new Date(t.getFullYear(), t.getMonth() - off, 1), n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const dates = Array.from({ length: n }, (_, i) => addDays(first, i));
+  return { dates, label: first.toLocaleDateString([], { month: 'long' }) + (first.getFullYear() !== t.getFullYear() ? ' ' + first.getFullYear() : '') };
+}
+/* Tally marks, four strokes and a slash for each five, drawn a little unevenly like a pencil. */
+function tallySvg(n) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  const shown = Math.min(n, 20), groups = Math.ceil(shown / 5);
+  let d = '', x = 2;
+  for (let g = 0; g < groups; g++) {
+    const inGroup = Math.min(5, shown - g * 5);
+    for (let k = 0; k < Math.min(4, inGroup); k++) {
+      const j = ((g * 7 + k * 3) % 5 - 2) * .18;
+      d += `M${x + k * 6 + j} 3 L${x + k * 6 - j} 22 `;
+    }
+    if (inGroup === 5) d += `M${x - 3} 18 L${x + 22} 6 `;
+    x += 32;
+  }
+  svg.setAttribute('viewBox', `0 0 ${Math.max(x, 10)} 25`); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2.6'); path.setAttribute('stroke-linecap', 'round');
+  svg.append(path); return svg;
+}
+function renderSummary() {
+  const box = $('sum'), sum = S.data.summary || { days: {}, kinds: {}, first: '' };
+  const P = period(SUM.per, SUM.off), empty = { a: 0, g: {}, c: {}, ha: {}, hv: {} };
+  const days = P.dates.map(d => sum.days[keyOf(d)] || empty);
+  const groups = {}, cams = {}; let alerts = 0;
+  days.forEach(d => {
+    alerts += d.a;
+    Object.entries(d.g).forEach(([g, n]) => groups[g] = (groups[g] || 0) + n);
+    Object.entries(d.c).forEach(([c, n]) => cams[c] = (cams[c] || 0) + n);
+  });
+  const kind = g => sum.kinds[g] || 'animal';
+  const animals = Object.entries(groups).filter(([g]) => kind(g) === 'animal').sort((a, b) => b[1] - a[1]);
+  const visitors = Object.entries(groups).filter(([g]) => kind(g) !== 'animal').sort((a, b) => b[1] - a[1]);
+  const nA = animals.reduce((t, e) => t + e[1], 0), nV = visitors.reduce((t, e) => t + e[1], 0);
+  const isNow = SUM.off === 0;
+
+  box.replaceChildren();
+  const top = el('div', 'sumtop'), seg = el('div', 'seg');
+  top.append(el('h2', '', 'Who came by'));
+  [['day', 'Day'], ['week', 'Week'], ['month', 'Month']].forEach(([k, label]) => {
+    const b = el('button', '', label); b.setAttribute('aria-pressed', SUM.per === k);
+    b.onclick = () => { SUM.per = k; SUM.off = 0; renderSummary(); }; seg.append(b);
+  });
+  top.append(seg);
+
+  const nav = el('div', 'pnav'), prev = el('button', '', '‹'), next = el('button', '', '›');
+  prev.setAttribute('aria-label', 'Earlier'); next.setAttribute('aria-label', 'Later');
+  prev.disabled = !sum.first || keyOf(P.dates[0]) <= sum.first; next.disabled = isNow;
+  prev.onclick = () => { SUM.off++; renderSummary(); }; next.onclick = () => { SUM.off = Math.max(0, SUM.off - 1); renderSummary(); };
+  nav.append(prev, el('strong', '', P.label), next);
+
+  const head = el('p', 'headline');
+  if (nA) head.append(el('b', '', String(nA)), document.createTextNode(nA === 1 ? 'animal visit' : 'animal visits'));
+  else head.textContent = isNow && SUM.per === 'day' ? 'No animals yet. The cameras are watching.' : 'No animals came by.';
+  if (nV) head.append(el('small', '', (nA ? 'plus ' : 'But ') + nV + (nV === 1 ? ' person or vehicle' : ' people and vehicles') + (nA ? '' : ' did.')));
+
+  const list = el('ul', 'tallies');
+  animals.concat(visitors).forEach(([g, n]) => {
+    const li = el('li', kind(g) === 'animal' ? '' : 'visitor');
+    li.append(el('span', '', plural(g, n)), tallySvg(n), el('span', 'n', String(n)));
+    li.setAttribute('aria-label', plural(g, n) + ': ' + n); list.append(li);
+  });
+
+  // when they came: by hour for a day, by day for a week or a month
+  const bins = P.byHour
+    ? Array.from({ length: 24 }, (_, h) => [days[0].ha[h] || 0, days[0].hv[h] || 0])
+    : days.map(d => [Object.values(d.ha).reduce((t, n) => t + n, 0), Object.values(d.hv).reduce((t, n) => t + n, 0)]);
+  const max = Math.max(1, ...bins.map(b => b[0] + b[1]));
+  const chart = el('div', 'chart'), bars = el('div', 'bars'), axis = el('div', 'axis');
+  const hourName = h => h === 0 ? 'midnight' : h === 12 ? 'noon' : (h % 12) + (h < 12 ? 'am' : 'pm');
+  bins.forEach(([a, v], i) => {
+    const col = el('span');
+    const name = P.byHour ? hourName(i) : P.dates[i].toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    col.title = name + ': ' + a + (a === 1 ? ' animal' : ' animals') + (v ? ', ' + v + ' people and vehicles' : '');
+    const dayOf = P.byHour ? P.dates[0] : P.dates[i];
+    if (a + v) { // a bar opens its day on the timeline
+      col.className = 'go'; col.tabIndex = 0; col.setAttribute('role', 'button');
+      col.setAttribute('aria-label', col.title + '. Show on the timeline');
+      const go = () => { TL.day = keyOf(dayOf); renderTimeline(); $('tl').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+      col.onclick = go; col.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    }
+    if (a) { const b = el('i'); b.style.height = (a / max * 72) + 'px'; col.append(b); }
+    if (v) { const b = el('i', 'v'); b.style.height = (v / max * 72) + 'px'; col.append(b); }
+    bars.append(col);
+    const lab = P.byHour ? ({ 0: '12am', 6: '6am', 12: 'noon', 18: '6pm' })[i]
+      : P.dates.length === 7 ? P.dates[i].toLocaleDateString([], { weekday: 'narrow' })
+      : [1, 8, 15, 22, 29].includes(i + 1) ? String(i + 1) : '';
+    axis.append(el('span', '', lab || ''));
+  });
+  chart.setAttribute('role', 'img');
+  chart.setAttribute('aria-label', 'When they came, ' + (P.byHour ? 'hour by hour' : 'day by day'));
+  chart.append(bars, axis);
+
+  const foot = el('p', 'sumfoot');
+  const busiest = Object.entries(cams).sort((a, b) => b[1] - a[1])[0];
+  foot.textContent = alerts.toLocaleString() + (alerts === 1 ? ' camera alert checked' : ' camera alerts checked') +
+    (nV ? ', ' + nV + (nV === 1 ? ' was a person or vehicle' : ' were people or vehicles') : '') +
+    (busiest && nA + nV > 1 ? '. Busiest camera: ' + busiest[0] + '.' : '.');
+
+  box.append(top, nav, head);
+  if (animals.length || visitors.length) box.append(list);
+  box.append(chart, foot);
+}
+
+// only the owner's private link gets these (the data file adds them for that code)
+function renderLinks(links) {
+  const ul = $('links'); ul.replaceChildren(); ul.hidden = !links || !links.length;
+  (links || []).forEach(l => {
+    if (!/^https:\/\//.test(l.url)) return;
+    const a = el('a', '', l.label); a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+    if (l.note) a.append(el('small', '', l.note));
+    const li = el('li'); li.append(a); ul.append(li);
+  });
+}
+
+// the section nav marks the part you are looking at
+const parts = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  document.querySelectorAll('.secnav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + e.target.id));
+}), { rootMargin: '-45% 0px -50% 0px' });
+document.querySelectorAll('.part').forEach(p => parts.observe(p));
+
+/* ---- timeline: go back day by day; a lane per camera, a dot per visit ---- */
+const TL = { day: '' };
+// sunrise and sunset at Fern (Warwick, NY), to shade the night; good to a few minutes
+function sunTimes(d) {
+  const lat = 41.26 * Math.PI / 180, lon = -74.36, rad = Math.PI / 180;
+  const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(d.getFullYear(), 0, 0)) / 864e5);
+  const decl = 23.44 * rad * Math.sin(2 * Math.PI * (284 + n) / 365);
+  const B = 2 * Math.PI * (n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  const ha = Math.acos(Math.max(-1, Math.min(1, (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl))))) / rad;
+  const noon = 720 - 4 * lon - eot - new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTimezoneOffset();
+  return { rise: noon - 4 * ha, set: noon + 4 * ha }; // minutes after midnight
+}
+const minsOf = t => t.getHours() * 60 + t.getMinutes() + t.getSeconds() / 60;
+function renderTimeline() {
+  const box = $('tl'), d = S.data, sum = d.summary || { days: {}, first: '' };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const todayKey = keyOf(today);
+  const evs = d.sightings.filter(s => !S.hideCams.has(s.camera));
+  // the days you can step through: from the first one on record to today
+  const firstKey = [sum.first, ...evs.map(s => s.takenAt.slice(0, 10))].filter(Boolean).sort()[0] || todayKey;
+  const days = []; for (let t = new Date(today); keyOf(t) >= firstKey && days.length < 120; t = addDays(t, -1)) days.unshift(new Date(t));
+  if (!TL.day || !days.some(x => keyOf(x) === TL.day)) TL.day = todayKey;
+  const idx = days.findIndex(x => keyOf(x) === TL.day), day = days[idx];
+  const onDay = evs.filter(s => s.takenAt.slice(0, 10) === TL.day).sort((a, b) => (a.takenAt < b.takenAt ? -1 : 1));
+  const counts = k => { const x = sum.days[k]; return x ? [Object.values(x.ha).reduce((t, n) => t + n, 0), Object.values(x.hv).reduce((t, n) => t + n, 0)] : [0, 0]; };
+  const go = k => { TL.day = k; renderTimeline(); };
+
+  box.replaceChildren();
+  const top = el('div', 'tltop');
+  const nav = el('div', 'pnav'), prev = el('button', '', '‹'), next = el('button', '', '›');
+  prev.setAttribute('aria-label', 'Day before'); next.setAttribute('aria-label', 'Day after');
+  prev.disabled = idx <= 0; next.disabled = idx >= days.length - 1;
+  prev.onclick = () => go(keyOf(days[idx - 1])); next.onclick = () => go(keyOf(days[idx + 1]));
+  const label = TL.day === todayKey ? 'Today' : keyOf(addDays(today, -1)) === TL.day ? 'Yesterday'
+    : day.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  nav.append(prev, el('strong', '', label), next); top.append(nav);
+  if (TL.day !== todayKey) { const b = el('button', 'tltoday', 'Today'); b.onclick = () => go(todayKey); top.append(b); }
+
+  // the day picker: a dot for each visit (up to 5), green for animals, gray for people and vehicles
+  const strip = el('div', 'days'); strip.setAttribute('aria-label', 'Pick a day');
+  days.forEach(x => {
+    const k = keyOf(x), [a, v] = counts(k), b = el('button'), dots = el('i');
+    for (let j = 0; j < Math.min(5, a + v); j++) dots.append(el('u', j < Math.min(a, 5) ? '' : 'v'));
+    b.append(el('small', '', x.toLocaleDateString([], { weekday: 'short' })), el('b', '', String(x.getDate())), dots);
+    b.setAttribute('aria-pressed', k === TL.day);
+    b.setAttribute('aria-label', x.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + ': ' +
+      (a + v ? a + (a === 1 ? ' animal' : ' animals') + (v ? ', ' + v + (v === 1 ? ' person or vehicle' : ' people and vehicles') : '') : 'nobody'));
+    b.onclick = () => go(k); strip.append(b);
+  });
+
+  // lanes: one per camera, midnight to midnight, night shaded
+  const camNames = [...new Set(d.cameras.map(c => c.name).concat(onDay.flatMap(s => s.cameras || [s.camera])))].filter(c => !S.hideCams.has(c));
+  const lanes = el('div', 'lanes'), pct = m => (m / 1440 * 100) + '%', sun = sunTimes(day);
+  camNames.forEach(cam => {
+    const lane = el('div', 'lane');
+    const n1 = el('i', 'night'); n1.style.left = 0; n1.style.width = pct(sun.rise);
+    const n2 = el('i', 'night'); n2.style.left = pct(sun.set); n2.style.right = 0;
+    lane.append(n1, n2);
+    [180, 360, 540, 720, 900, 1080, 1260].forEach(m => { const t = el('i', 'tick'); t.style.left = pct(m); lane.append(t); });
+    if (TL.day === todayKey) { const now = el('i', 'now'); now.style.left = pct(minsOf(new Date())); lane.append(now); }
+    onDay.forEach((s, i) => {
+      if (!(s.cameras || [s.camera]).includes(cam)) return;
+      const t = toDate(s.takenAt), e = s.visits > 1 && toDate(s.endAt) || t, b = el('button', isAnimal(s) ? '' : 'v');
+      b.style.left = pct(minsOf(t)); b.style.width = 'calc(' + pct(Math.max(0, minsOf(e) - minsOf(t))) + ' + 24px)';
+      b.title = span(s) + ' · ' + (s.count > 1 ? s.count + ' × ' : '') + s.animal;
+      b.setAttribute('aria-label', b.title + ' · ' + cam); b.onclick = () => openViewer(onDay, i);
+      lane.append(b);
+    });
+    lanes.append(el('b', '', cam), lane);
+  });
+  const axis = el('div', 'tlaxis');
+  [[0, '12am'], [360, '6am'], [720, 'noon'], [1080, '6pm'], [1440, '12am']].forEach(([m, t]) => { const x = el('span', '', t); x.style.left = pct(m); axis.append(x); });
+  lanes.append(el('span'), axis);
+
+  box.append(top, strip, lanes);
+  const [a, v] = counts(TL.day), alerts = (sum.days[TL.day] || { a: 0 }).a;
+  if (onDay.length) {
+    const list = el('ul', 'tllist');
+    onDay.forEach((s, i) => {
+      const li = el('li'), b = el('button'), t = toDate(s.takenAt), what = el('span', '', (s.count > 1 ? s.count + ' × ' : '') + s.animal + ' ');
+      what.append(el('small', '', camsOf(s) + (s.visits > 1 ? ' · until ' + clock(toDate(s.endAt)) + ' · ' + s.visits + ' visits' : '')));
+      b.append(el('time', '', clock(t)), el('u', isAnimal(s) ? '' : 'v'), what);
+      b.onclick = () => openViewer(onDay, i); li.append(b); list.append(li);
+    });
+    box.append(list);
+  }
+  const note = !onDay.length && a + v ? 'The pictures from this day are no longer kept here.'
+    : !onDay.length ? (TL.day === todayKey ? 'Nobody yet today. The cameras are watching.' : 'Nobody came by this day.') : '';
+  box.append(el('p', 'tlnote', (note ? note + ' ' : '') + (alerts ? alerts.toLocaleString() + (alerts === 1 ? ' camera alert' : ' camera alerts') + ' checked.' : '')));
+  requestAnimationFrame(() => { const on = strip.querySelector('[aria-pressed=true]'); if (on) strip.scrollLeft = on.offsetLeft - strip.clientWidth + on.offsetWidth + 40; });
+}
+
+// what the check made of a camera's latest motion
+function camCaption(cam) {
+  const c = cam.check;
+  if (!c) return 'The latest motion this camera saw. It has not been checked yet.';
+  if (c.outcome === 'dud') return 'Nothing to see here: ' + (c.seen ? c.seen.charAt(0).toLowerCase() + c.seen.slice(1) : 'no animal, person or vehicle.');
+  if (c.outcome === 'no image') return 'The latest motion this camera saw. The pictures could not be read.';
+  return c.seen || 'The latest motion this camera saw.';
+}
+const camsOf = s => (s.cameras || [s.camera]).join(' and ');
+
+function renderCams(cams) {
+  const c = $('cams'); c.replaceChildren();
+  if (!cams.length) { c.append(el('p', 'empty', 'No camera pictures yet.')); return; }
+  const items = cams.map(cam => ({ animal: cam.name, camera: cam.name, takenAt: cam.takenAt, count: 1, kind: 'camera',
+    caption: camCaption(cam), where: cam.check && cam.check.where, photo: cam.photo, frames: cam.frames && cam.frames.length ? cam.frames : [cam.photo] }));
+  cams.forEach((cam, i) => {
+    const card = el('button', 'cam'), ph = el('div', 'ph'), img = el('img'); img.alt = cam.name; ph.append(img);
+    showFirst(img, [cam.photo].concat((cam.frames || []).slice().reverse()), 640);
+    card.setAttribute('aria-label', 'Open the latest pictures from ' + cam.name); card.onclick = () => openViewer(items, i);
+    const t = el('div', 't'), d = toDate(cam.takenAt);
+    t.append(el('strong', '', cam.name), el('span', '', d ? 'Last motion ' + ago(d) : ''));
+    card.append(ph, t); c.append(card);
+  });
+}
+
+/* ---- viewer: frames of the visit, flipbook, zoom ---- */
+function openViewer(list, i) {
+  if (!list || !list.length) return;
+  stopFlip(); loadTag(''); S.vlist = list; S.v = (i + list.length) % list.length;
+  const s = list[S.v], t = toDate(s.takenAt);
+  s.frames = s.frames && s.frames.length ? s.frames : [s.photo];
+  $('vtitle').textContent = s.count > 1 ? s.count + ' × ' + s.animal : s.animal;
+  $('vwhen').textContent = (t ? dayName(t) + ', ' : '') + span(s) + ' · ' + camsOf(s);
+  $('vcap').textContent = s.caption;
+  $('vwhere').hidden = !s.where; $('vwhere').textContent = s.where ? 'Where to look: ' + s.where : '';
+  $('vplay').hidden = s.frames.length < 2;
+  $('vprev').hidden = $('vnext').hidden = list.length < 2;
+  const strip = $('vstrip'); strip.replaceChildren(); strip.hidden = s.frames.length < 2;
+  s.frames.forEach((ref, k) => {
+    const b = el('button'), im = el('img'); im.alt = ''; b.append(im);
+    b.setAttribute('aria-label', 'Picture ' + (k + 1) + ' of ' + s.frames.length);
+    b.onclick = () => { stopFlip(); setFrame(k); };
+    stripLazy.observe(im); im.dataset.want = ref; strip.append(b);
+  });
+  resetZoom(false);
+  const linkable = !!(S.data && S.data.sightings.includes(s));
+  $('vshare').hidden = !linkable; setLink(linkable ? s.photo : '');
+  $('viewer').hidden = false;
+  const k = s.frames.indexOf(s.photo);
+  setFrame(k >= 0 ? k : s.frames.length - 1);
+  $('vclose').focus();
+}
+const stripLazy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { stripLazy.unobserve(e.target); show(e.target, e.target.dataset.want, 320); }
+}), { root: null, rootMargin: '0px 600px' });
+function setFrame(k) {
+  const s = S.vlist[S.v]; if (!s) return;
+  S.f = (k + s.frames.length) % s.frames.length;
+  const ref = s.frames[S.f], img = $('vimg');
+  img.alt = s.animal + ', picture ' + (S.f + 1) + ' of ' + s.frames.length;
+  // keep the old picture up until the new one arrives, so flipping doesn't blink
+  img.dataset.ref = ref;
+  // while playing, show the frames Play fetched; when still, the sharp version (and full detail when zoomed)
+  const playing = !!S.flip;
+  const want = playing ? [S.ready.has(ref + '@1600') ? 1600 : PLAY] : Z.s > 1 ? [1600, 3840] : [1600];
+  if (!playing && !S.ready.has(ref + '@1600') && !S.loading) loadTag('Loading picture…');
+  want.forEach(size => photo(ref, size).then(u => {
+    if (img.dataset.ref === ref && u && !(size === 1600 && img.dataset.size === '3840' && img.dataset.shown === ref)) {
+      img.src = u; img.dataset.size = String(size); img.dataset.shown = ref;
+    }
+    if (img.dataset.ref === ref && !S.loading) loadTag('');
+  }).catch(() => { if (img.dataset.ref === ref && !S.loading) loadTag('This picture could not be loaded.', false, true); }));
+  [...$('vstrip').children].forEach((b, j) => b.setAttribute('aria-current', j === S.f));
+  const cur = $('vstrip').children[S.f];
+  if (cur) cur.scrollIntoView({ block: 'nearest', inline: 'center', behavior: S.flip ? 'auto' : 'smooth' });
+}
+/* the loading tag on the picture: text, an optional progress bar (0..1), or '' to hide */
+function loadTag(text, progress, still) {
+  const box = $('vload'), bar = $('vloadbar');
+  clearTimeout(loadTag.t);
+  if (!text) { box.hidden = true; $('vstage').classList.remove('waiting'); return; }
+  const showIt = () => {
+    $('vloadtxt').textContent = text; box.querySelector('.spin').hidden = !!still;
+    bar.hidden = progress == null || progress === false; if (!bar.hidden) bar.firstChild.style.width = Math.round(progress * 100) + '%';
+    box.hidden = false; $('vstage').classList.toggle('waiting', !still);
+  };
+  // a picture that arrives quickly never flashes the tag
+  box.hidden && progress == null && !still ? (loadTag.t = setTimeout(showIt, 250)) : showIt();
+}
+/* Play: load the frames (up to 20, spread across the visit), counting them as they arrive,
+   then flip through them */
+const PLAY = 1024;
+const have = f => S.ready.has(f + '@1600') || S.ready.has(f + '@' + PLAY);
+function playFrames(s) {
+  const n = s.frames.length, m = Math.min(n, 20);
+  return Array.from({ length: m }, (_, i) => m === n ? i : Math.round(i * (n - 1) / (m - 1)));
+}
+function flip() {
+  const s = S.vlist[S.v]; if (!s || s.frames.length < 2) return;
+  if (S.flip || S.loading) { stopFlip(); return; }
+  const token = S.loading = Date.now(), idx = playFrames(s), n = idx.length;
+  const progress = () => { const done = idx.filter(i => have(s.frames[i])).length; loadTag('Getting pictures ' + done + ' of ' + n, done / n); };
+  $('vplay').textContent = 'Cancel';
+  if (idx.some(i => !have(s.frames[i]))) progress();
+  Promise.allSettled(idx.map(i => have(s.frames[i]) ? null : photo(s.frames[i], PLAY).finally(() => { if (S.loading === token) progress(); }))).then(() => {
+    if (S.loading !== token) return;          // cancelled, closed or moved to another visit
+    S.loading = 0; loadTag('');
+    const ok = idx.filter(i => have(s.frames[i]));
+    if (ok.length < 2) { $('vplay').textContent = 'Play the visit'; loadTag('These pictures could not be loaded. Try again in a moment.', false, true); return; }
+    $('vplay').textContent = 'Stop';
+    let j = 0; S.flip = -1; setFrame(ok[0]);
+    S.flip = setInterval(() => { j++; if (j >= ok.length) { stopFlip(); setFrame(S.f); return; } setFrame(ok[j]); }, 700);
+  });
+}
+function stopFlip() {
+  clearInterval(S.flip); S.flip = null;
+  if (S.loading) { S.loading = 0; loadTag(''); }
+  $('vplay').textContent = 'Play the visit';
+}
+function closeViewer() { stopFlip(); loadTag(''); resetZoom(false); $('viewer').hidden = true; setLink(''); if (!KEY) sharedNote(); }
+function sharedNote(text) {
+  const m = document.querySelector('main'); m.hidden = false;
+  m.innerHTML = '<p style="font-size:20px;margin:3em auto;max-width:26em;padding:0 1.2em">' +
+    (text || 'Shared from Animals at Fern, the trail cameras at a family home.') + '</p>';
+}
+/* the address bar names the open visit, so it can be bookmarked or sent */
+function setLink(id) { history.replaceState(null, '', location.pathname + location.search + (id ? '#v=' + id : '')); }
+function openFromLink() {
+  const v = V;
+  if (!v || !S.data) return;
+  const has = x => x.photo === v || (x.ids || []).includes(v);
+  const i = S.list.findIndex(has), s = S.data.sightings.find(has);
+  if (i >= 0) openViewer(S.list, i); else if (s) openViewer([s], 0);
+  else { setLink(''); const b = $('err'); b.textContent = 'That visit is no longer on the list.'; b.hidden = false; }
+}
+const SHARE_BASE = location.protocol === 'file:' ? 'https://explore.photo/fern/' : location.origin + location.pathname;
+$('vshare').onclick = async () => {
+  const s = S.vlist[S.v], url = SHARE_BASE + '?v=' + s.photo;
+  try { if (navigator.share) { await navigator.share({ title: s.animal + ' at Fern', url }); return; } }
+  catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); loadTag('Link copied', false, true); setTimeout(() => loadTag(''), 1800); }
+  catch (e) { window.prompt('Copy this link:', url); }
+};
+$('vprev').onclick = () => openViewer(S.vlist, S.v - 1);
+$('vnext').onclick = () => openViewer(S.vlist, S.v + 1);
+$('vplay').onclick = flip;
+$('vclose').onclick = closeViewer;
+document.addEventListener('keydown', e => {
+  if ($('viewer').hidden) return;
+  if (e.key === 'Escape') { if (Z.s > 1) resetZoom(true); else closeViewer(); }
+  if (e.key === 'ArrowLeft') { stopFlip(); setFrame(S.f - 1); }
+  if (e.key === 'ArrowRight') { stopFlip(); setFrame(S.f + 1); }
+  if (e.key === 'ArrowUp' || e.key === 'PageUp') openViewer(S.vlist, S.v - 1);
+  if (e.key === 'ArrowDown' || e.key === 'PageDown') openViewer(S.vlist, S.v + 1);
+  if (e.key === '+' || e.key === '=') zoomAt(Z.s * 1.5);
+  if (e.key === '-') zoomAt(Z.s / 1.5);
+});
+
+/* zoom: tap or click toggles, pinch and wheel zoom, drag pans. The zoom stays while you
+   flip through the frames, so you can watch one spot change. */
+const Z = { s: 1, x: 0, y: 0, pts: new Map(), tap: null };
+const stage = $('vstage'), vimg = $('vimg');
+function stageCenter() { const r = stage.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function applyZoom(anim) {
+  const w = vimg.offsetWidth * Z.s, h = vimg.offsetHeight * Z.s;
+  const mx = Math.max(0, (w - stage.clientWidth) / 2), my = Math.max(0, (h - stage.clientHeight) / 2);
+  Z.x = Math.max(-mx, Math.min(mx, Z.x)); Z.y = Math.max(-my, Math.min(my, Z.y));
+  vimg.classList.toggle('anim', !!anim);
+  vimg.style.transform = Z.s === 1 ? '' : `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  stage.classList.toggle('zoomed', Z.s > 1);
+  $('vzoom').hidden = Z.s <= 1; $('vzoom').textContent = Z.s.toFixed(1).replace(/\.0$/, '') + '×';
+}
+function zoomAt(ns, px, py, anim = true) {
+  const c = stageCenter(); px = px == null ? c.x : px; py = py == null ? c.y : py;
+  ns = Math.max(1, Math.min(8, ns));
+  const dx = px - c.x, dy = py - c.y, k = ns / Z.s;
+  const wasFlat = Z.s === 1;
+  Z.x = dx - k * (dx - Z.x); Z.y = dy - k * (dy - Z.y); Z.s = ns;
+  if (Z.s < 1.02) { Z.s = 1; Z.x = Z.y = 0; }
+  applyZoom(anim);
+  if (wasFlat && Z.s > 1) setFrame(S.f); // fetch the full-detail picture
+}
+function resetZoom(anim) { Z.s = 1; Z.x = Z.y = 0; Z.pts.clear(); applyZoom(anim); }
+stage.addEventListener('pointerdown', e => {
+  stage.setPointerCapture(e.pointerId);
+  Z.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  Z.tap = Z.pts.size === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+  vimg.classList.remove('anim');
+});
+stage.addEventListener('pointermove', e => {
+  const p = Z.pts.get(e.pointerId); if (!p) return;
+  if (Z.tap && Math.hypot(e.clientX - Z.tap.x, e.clientY - Z.tap.y) > 10) Z.tap = null;
+  if (Z.pts.size === 2) {
+    const [a, b] = [...Z.pts.values()];
+    const mid0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d0 = Math.hypot(a.x - b.x, a.y - b.y);
+    p.x = e.clientX; p.y = e.clientY;
+    const [a2, b2] = [...Z.pts.values()];
+    const mid1 = { x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2 }, d1 = Math.hypot(a2.x - b2.x, a2.y - b2.y);
+    if (d0 > 0) {
+      const c = stageCenter(), ns = Math.max(1, Math.min(8, Z.s * d1 / d0)), k = ns / Z.s, wasFlat = Z.s === 1;
+      Z.x = (mid1.x - c.x) - k * (mid0.x - c.x - Z.x); Z.y = (mid1.y - c.y) - k * (mid0.y - c.y - Z.y); Z.s = ns;
+      applyZoom(false);
+      if (wasFlat && Z.s > 1) setFrame(S.f);
+    }
+  } else if (Z.s > 1) {
+    Z.x += e.clientX - p.x; Z.y += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; applyZoom(false);
+  }
+});
+function pointerEnd(e) {
+  const wasTap = Z.tap && Z.pts.size === 1 && e.type === 'pointerup' && Date.now() - Z.tap.t < 500;
+  Z.pts.delete(e.pointerId);
+  if (Z.s < 1.02 && Z.s !== 1) resetZoom(true);
+  if (wasTap) { if (Z.s > 1) resetZoom(true); else zoomAt(3, e.clientX, e.clientY); }
+  Z.tap = null;
+}
+stage.addEventListener('pointerup', pointerEnd);
+stage.addEventListener('pointercancel', pointerEnd);
+stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Z.s * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY, false); }, { passive: false });
+stage.addEventListener('gesturestart', e => e.preventDefault());
+window.addEventListener('resize', () => applyZoom(false));
+
+/* ---- TV mode: a new visitor every 12 seconds ---- */
+function renderTv() {
+  const animals = S.data.sightings.filter(isAnimal), all = animals.slice(0, 12);
+  const today = animals.filter(s => { const t = toDate(s.takenAt); return t && dayKey(t) === dayKey(new Date()); });
+  $('tvtally').textContent = today.length ? today.length + (today.length === 1 ? ' animal visit today' : ' animal visits today') : 'No animals yet today';
+  const img = $('tvimg');
+  if (!all.length) {
+    const cam = S.data.cameras[S.tv % Math.max(1, S.data.cameras.length)];
+    $('tvtitle').textContent = 'Animals at Fern';
+    $('tvcap').textContent = 'The cameras are watching for visitors.';
+    if (cam) show(img, cam.photo, 1600);
+    return;
+  }
+  const s = all[S.tv % all.length], t = toDate(s.takenAt);
+  $('tvtitle').textContent = s.count > 1 ? s.count + ' × ' + s.animal : s.animal;
+  $('tvcap').textContent = (s.caption ? s.caption + '  ' : '') + when(t) + ' · ' + camsOf(s);
+  img.alt = s.animal; show(img, s.photo, 1600);
+}
+function tick() { $('tvclock').textContent = clock(new Date()); }
+if (MODE === 'tv') {
+  tick(); setInterval(tick, 15000);
+  setInterval(() => { if (S.data) { S.tv++; renderTv(); } }, 12000);
+}
+
+/* ---- data, refreshed every 2 minutes ---- */
+function load() {
+  const first = !S.data;
+  (TEST ? Promise.resolve(TEST.data()) : fetch(APP + '?data=1&k=' + encodeURIComponent(KEY)).then(r => r.json()))
+    .then(d => {
+      if (d.error) throw new Error(d.error);
+      S.data = d; $('err').hidden = true; render();
+      if (first) openFromLink();
+    })
+    .catch(e => { const b = $('err'); b.textContent = 'Could not load the animals right now: ' + (e && e.message || e); b.hidden = MODE === 'tv'; });
+}
+/* someone shared one visit with you (no code): show just that one */
+function loadOne() {
+  document.querySelector('main').hidden = true;
+  (TEST ? Promise.resolve(TEST.visit(V)) : fetch(APP + '?visit=' + encodeURIComponent(V)).then(r => r.json()))
+    .then(d => {
+      if (d.error) throw new Error(d.error);
+      S.data = { sightings: [d.sighting] }; S.list = [d.sighting];
+      $('sub').textContent = 'Look who came by!';
+      openViewer([d.sighting], 0);
+    })
+    .catch(e => sharedNote(e && e.message || String(e)));
+}
+if (KEY) { load(); setInterval(load, 120000); } else loadOne();
+
+/* ---- the picture of Fern right now: Warwick's weather, the season, and a few surprises ----
+   Animals seen today show up in the meadow (a vehicle on the road, a mailbox with its flag up
+   for people). Town days get a nod: Applefest (first Sunday in October), the Fourth of July,
+   the farmers market on Railroad Green (Sundays, June to October), the New Year's Eve apple
+   drop on Railroad Green. Plus holidays, full moons, summer fireflies, snow days and wind. */
+const WX = { 0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy', 45: 'Foggy', 48: 'Foggy',
+  51: 'Drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Icy drizzle', 57: 'Icy drizzle', 61: 'Rain', 63: 'Rain', 65: 'Heavy rain',
+  66: 'Icy rain', 67: 'Icy rain', 71: 'Snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow', 80: 'Showers', 81: 'Showers',
+  82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Thunderstorm' };
+const at = (x, y, k, body) => `<g transform="translate(${x} ${y}) scale(${k})">${body}</g>`;
+const legs = (xs, h, c) => xs.map(x => `<rect x="${x}" y="${-h}" width="2.2" height="${h}" rx="1" fill="${c}"/>`).join('');
+const DRAW = {
+  deer: legs([-9, -5.5, 4.5, 8], 10, '#8a5a33') +
+    '<ellipse cx="0" cy="-12" rx="12" ry="6.5" fill="#b07a45"/><circle cx="-11.5" cy="-15" r="2.3" fill="#fff"/>' +
+    '<path d="M7 -15 L11 -24 L16 -22 L12 -12Z" fill="#b07a45"/><ellipse cx="16" cy="-25" rx="5" ry="4" fill="#b07a45"/>' +
+    '<ellipse cx="20.6" cy="-24" rx="2.1" ry="1.7" fill="#c99464"/><circle cx="22.2" cy="-24.4" r=".95" fill="#2a1c14"/>' +
+    '<ellipse cx="12.6" cy="-29.4" rx="1.7" ry="3.6" fill="#b07a45" transform="rotate(-28 12.6 -29.4)"/>' +
+    '<circle cx="16.8" cy="-26" r="1.2" fill="#2a1c14"/><circle cx="17.2" cy="-26.4" r=".4" fill="#fff"/>' +
+    '<g fill="#f3e2c7"><circle cx="-4" cy="-14.5" r="1"/><circle cx="1" cy="-15.5" r=".9"/><circle cx="-7" cy="-12.5" r=".8"/><circle cx="4" cy="-13" r=".8"/></g>',
+  turkey: '<path d="M-17 -9 A12 12 0 0 1 7 -9 Z" fill="#7a4e26"/><path d="M-14 -9 A9 9 0 0 1 4 -9 Z" fill="#c98b3c"/>' +
+    '<path d="M-10.5 -9 A5.5 5.5 0 0 1 .5 -9 Z" fill="#6b4422"/><ellipse cx="2" cy="-7" rx="7" ry="5.6" fill="#5a3a22"/>' +
+    '<path d="M0 -2 v2.4 M4 -2 v2.4" stroke="#d9a441" stroke-width="1.4" stroke-linecap="round"/>' +
+    '<ellipse cx="8" cy="-14" rx="2.6" ry="3.4" fill="#9bb7d4"/><circle cx="8.8" cy="-15" r=".75" fill="#222"/>' +
+    '<path d="M10.4 -14.6 l2.2 .7 -2.2 .7z" fill="#e0a43a"/><path d="M9.6 -13 q1.2 3 -.6 4" stroke="#d6453d" stroke-width="1.5" fill="none" stroke-linecap="round"/>',
+  fox: '<path d="M-8 -7 Q-21 -11 -19 -2 Q-13 1 -8 -4Z" fill="#d9772e"/><circle cx="-18.4" cy="-3" r="2.3" fill="#fff"/>' +
+    legs([-5, -2, 4, 7], 6, '#3a2a20') + '<ellipse cx="0" cy="-8" rx="9" ry="4.6" fill="#d9772e"/>' +
+    '<circle cx="9" cy="-10" r="3.8" fill="#d9772e"/><path d="M10 -12 L16.5 -9.5 L10 -7Z" fill="#d9772e"/><path d="M10.5 -9 L16.5 -9.5 L11 -6.6Z" fill="#fff"/>' +
+    '<path d="M6.4 -12.6 l.8 -5 l3 4.2z M9.4 -13 l2.2 -4.6 l1.8 4.6z" fill="#b85f22"/>' +
+    '<circle cx="10" cy="-11.2" r=".85" fill="#222"/><circle cx="16.4" cy="-9.6" r=".8" fill="#222"/>',
+  squirrel: '<path d="M-3 -2 C-15 -4 -15 -21 -5 -21 C-1 -21 -2 -15 -6 -15 C-9 -11 -6 -5 -3 -4Z" fill="#8d8d86"/>' +
+    '<ellipse cx="1" cy="-5" rx="4.6" ry="5.2" fill="#a3a39b"/><ellipse cx="2.6" cy="-4.4" rx="2" ry="3" fill="#ece7da"/>' +
+    '<circle cx="4" cy="-11.4" r="3.3" fill="#a3a39b"/><path d="M2.6 -14.2 l.8 -3 l1.8 2.6z" fill="#8d8d86"/>' +
+    '<circle cx="5.3" cy="-11.9" r=".85" fill="#222"/><ellipse cx="7.4" cy="-6.2" rx="1.7" ry="2.1" fill="#a0692e"/>' +
+    '<path d="M5.7 -7.7 h3.4" stroke="#6b4422" stroke-width="1.3" stroke-linecap="round"/>',
+  bird: '<path d="M-6 -4 L-11 -1 L-5 -2Z" fill="#a8261f"/><ellipse cx="0" cy="-5" rx="5" ry="3.7" fill="#d33a2c"/>' +
+    '<circle cx="4" cy="-8" r="2.9" fill="#d33a2c"/><path d="M3 -10.6 l-1.4 -3.2 l3.4 2.2z" fill="#d33a2c"/>' +
+    '<circle cx="5.3" cy="-7.8" r="1.25" fill="#2a1a1a"/><circle cx="5.1" cy="-8.3" r=".35" fill="#fff"/>' +
+    '<path d="M6.6 -8.5 l2.5 .8 -2.5 .9z" fill="#f2a33a"/><path d="M-1 -1.4 v1.4 M1.5 -1.4 v1.4" stroke="#6b4a2f" stroke-width=".8"/>',
+  rabbit: '<ellipse cx="0" cy="-5" rx="6.2" ry="4.8" fill="#a58b6c"/><circle cx="-6.2" cy="-6" r="2.1" fill="#fff"/>' +
+    '<circle cx="5" cy="-9" r="3.3" fill="#a58b6c"/><ellipse cx="3.8" cy="-15" rx="1.3" ry="4.2" fill="#a58b6c"/>' +
+    '<ellipse cx="6.4" cy="-15" rx="1.3" ry="4.2" fill="#a58b6c" transform="rotate(16 6.4 -15)"/><circle cx="6.4" cy="-9.4" r=".85" fill="#222"/>',
+  bear: legs([-8, -3.5, 3, 7], 5, '#2b2521') + '<ellipse cx="0" cy="-9" rx="11" ry="7" fill="#2b2521"/>' +
+    '<circle cx="11" cy="-13" r="5" fill="#2b2521"/><circle cx="8.6" cy="-17.6" r="1.9" fill="#2b2521"/><circle cx="13.4" cy="-17.4" r="1.9" fill="#2b2521"/>' +
+    '<ellipse cx="15" cy="-12" rx="2.5" ry="1.9" fill="#8b6b4e"/><circle cx="16.9" cy="-12.4" r=".85" fill="#111"/><circle cx="11.8" cy="-14.4" r=".8" fill="#fff"/>',
+  raccoon: '<path d="M-6 -6 Q-14 -8 -15 -3" stroke="#8f8a84" stroke-width="3.8" stroke-linecap="round" fill="none"/>' +
+    '<path d="M-6 -6 Q-14 -8 -15 -3" stroke="#3a3632" stroke-width="3.8" stroke-dasharray="1.8 2.2" fill="none"/>' +
+    legs([-4, -1, 3, 6], 4, '#3a3632') + '<ellipse cx="0" cy="-6.5" rx="7" ry="4.6" fill="#8f8a84"/>' +
+    '<circle cx="7" cy="-9.5" r="3.7" fill="#8f8a84"/><rect x="4.2" y="-11" width="6.4" height="2.2" rx="1" fill="#2e2a27"/>' +
+    '<circle cx="8.6" cy="-9.9" r=".6" fill="#fff"/><path d="M4.8 -12.6 l1 -2.6 l1.6 2z M8 -13 l1.2 -2.4 l1.2 2.2z" fill="#6f6a64"/><circle cx="10.8" cy="-8.6" r=".7" fill="#111"/>',
+  paws: '<g fill="#6b4a2f" opacity=".75"><ellipse cx="0" cy="-2" rx="2" ry="1.6"/><circle cx="-1.8" cy="-4.4" r=".7"/><circle cx="0" cy="-5" r=".7"/><circle cx="1.8" cy="-4.4" r=".7"/>' +
+    '<ellipse cx="7" cy="-5" rx="2" ry="1.6"/><circle cx="5.2" cy="-7.4" r=".7"/><circle cx="7" cy="-8" r=".7"/><circle cx="8.8" cy="-7.4" r=".7"/></g>',
+  truck: '<rect x="-20" y="-11" width="40" height="7" rx="2" fill="#f4f6f8" stroke="#8d969e" stroke-width=".7"/>' +
+    '<path d="M2 -11 L6 -18.5 H16 L19.5 -11Z" fill="#f4f6f8" stroke="#8d969e" stroke-width=".7"/><path d="M7 -17 H15 L17.4 -11.8 H6.2Z" fill="#9cc3dc"/>' +
+    '<circle cx="-12" cy="-3.4" r="3.5" fill="#2c2c2c"/><circle cx="12" cy="-3.4" r="3.5" fill="#2c2c2c"/>' +
+    '<circle cx="-12" cy="-3.4" r="1.3" fill="#c8c8c8"/><circle cx="12" cy="-3.4" r="1.3" fill="#c8c8c8"/><rect x="18.6" y="-9.6" width="2" height="1.8" fill="#ffd95a"/>',
+  mailbox: '<rect x="-1" y="-12" width="2.2" height="12" fill="#6b4a2f"/><rect x="-6" y="-19" width="11" height="7.4" rx="3.4" fill="#3c6fb0"/>' +
+    '<path d="M4.4 -18 v-6 h4 v2.6 h-4" fill="#d6453d" stroke="#d6453d" stroke-width=".6"/>',
+};
+function drawingFor(group, name) {
+  const t = (group + ' ' + name).toLowerCase();
+  if (/vehicle|truck|car|van/.test(t)) return 'truck';
+  if (/people|person/.test(t)) return 'mailbox';
+  for (const [k, re] of [['deer', /deer|fawn|buck|doe/], ['turkey', /turkey/], ['fox', /fox|coyote/], ['bear', /bear/],
+    ['raccoon', /raccoon/], ['rabbit', /rabbit|bunny|hare/], ['squirrel', /squirrel|chipmunk/],
+    ['bird', /bird|cardinal|jay|robin|hawk|crow|owl|finch|sparrow|woodpecker|goose|duck/]]) if (re.test(t)) return k;
+  return 'paws';
+}
+const nthWeekday = (y, m, wd, n) => { const d = new Date(y, m, 1); d.setDate(1 + (wd - d.getDay() + 7) % 7 + 7 * (n - 1)); return d; };
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+function moonPhase(d) { // 0 new, .5 full
+  const p = ((d - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / 29.530588853) % 1; return p < 0 ? p + 1 : p;
+}
+function townDay(d) {
+  const y = d.getFullYear(), m = d.getMonth(), day = d.getDate(), h = d.getHours();
+  const apple = nthWeekday(y, 9, 0, 1), thanks = nthWeekday(y, 10, 4, 4);
+  const lights = (d > thanks && m >= 10) || (m === 0 && day <= 6);
+  if (sameDay(d, apple)) return { key: 'applefest', say: 'Applefest is today in Warwick!' };
+  if (sameDay(d, new Date(y, 9, apple.getDate() - 1))) return { key: 'applefest', say: 'Applefest is tomorrow in Warwick!' };
+  if (m === 11 && day === 31) return { key: 'appledrop', lights, say: 'Apple Eve! The big apple drops on Railroad Green tonight.' };
+  if (m === 0 && day === 1) return { key: 'newyear', lights, say: 'Happy New Year!' };
+  if (m === 6 && day === 4) return { key: 'july4', say: 'Happy Fourth of July! Parade day on Main Street.' };
+  if (m === 9 && day >= 24) return { key: 'halloween', say: day === 31 ? 'Happy Halloween!' : '' };
+  if (sameDay(d, thanks)) return { key: 'thanks', say: 'Happy Thanksgiving!' };
+  if (m === 11 && (day === 24 || day === 25)) return { key: 'xmas', lights: true, say: day === 25 ? 'Merry Christmas!' : 'It\'s Christmas Eve!' };
+  if (m === 1 && day === 14) return { key: 'valentine', say: 'Happy Valentine\'s Day!' };
+  if (d.getDay() === 0 && m >= 5 && m <= 9 && h >= 8 && h < 14) return { key: 'market', say: 'Farmers market on Railroad Green this morning.' };
+  return { key: lights ? 'lights' : '', lights, say: '' };
+}
+function renderScene(w, today) {
+  const box = $('scene'), now = new Date(), m = now.getMonth();
+  const c = w ? w.code : 1, day = w ? w.day : now.getHours() >= 7 && now.getHours() < 17;
+  const rain = (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95, snow = (c >= 71 && c <= 77) || c === 85 || c === 86;
+  const fog = c === 45 || c === 48, grey = c >= 3, windy = w && w.wind >= 18;
+  const season = m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'fall';
+  const town = townDay(now), phase = moonPhase(now), full = Math.abs(phase - .5) < .035, mr = full ? 13 : 11;
+  const sky = !day ? ['#14213d', '#2d4067'] : grey ? ['#9fadb9', '#d5dde2'] : ['#7fc6ea', '#dff2f8'];
+  const hills = snow ? '#dfe7ec' : { winter: '#8fa07a', spring: '#8fbf6a', summer: '#6fa651', fall: '#a99a55' }[season];
+  const ground = snow ? ['#f1f5f8', '#dde6ec'] : { winter: ['#a9b48a', '#93a173'], spring: ['#a5d27f', '#7fbb57'], summer: ['#90c46c', '#6aa94a'], fall: ['#b8a862', '#9c934f'] }[season];
+  const lean = windy ? ' skewX(-8)' : '';
+  let s = `<svg viewBox="0 0 320 168" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A picture of Fern right now">
+    <defs><linearGradient id="scsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient>
+    <mask id="moonmask"><rect width="320" height="168" fill="#fff"/><circle cx="${266 + (phase < .5 ? -1 : 1) * 2 * mr * Math.min(phase, 1 - phase) * 2}" cy="30" r="${mr}" fill="#000"/></mask></defs>
+    <rect width="320" height="168" fill="url(#scsky)"/>`;
+  // sky lights
+  if (!day) s += '<g fill="#fff">' + [[20, 14], [48, 30], [80, 12], [112, 26], [150, 10], [186, 22], [214, 8], [236, 34], [300, 16], [140, 40]]
+    .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? .9 : 1.3}" opacity="${i % 2 ? .6 : .95}"/>`).join('') + '</g>';
+  if (!grey && !rain && !snow) {
+    if (day) s += '<circle cx="266" cy="32" r="15" fill="#ffd95a"/><circle cx="266" cy="32" r="21" fill="#ffd95a" opacity=".25"/>';
+    else if (phase > .04 && phase < .96) s += `<circle cx="266" cy="30" r="${mr}" fill="#f6eec2" mask="url(#moonmask)"/>` + (full ? '<circle cx="266" cy="30" r="19" fill="#f6eec2" opacity=".18"/>' : '');
+  }
+  const cloud = (x, y, k, f) => at(x, y, k, `<g fill="${f}"><ellipse cx="0" cy="0" rx="16" ry="9"/><ellipse cx="12" cy="-6" rx="12" ry="10"/><ellipse cx="25" cy="1" rx="14" ry="8"/></g>`);
+  const cf = !day ? '#4d5d80' : grey ? '#eef1f3' : '#ffffff';
+  if (town.key === 'valentine' && !grey) s += at(70, 34, 1, `<path d="M0 6 C-14 -4 -8 -14 0 -7 C8 -14 14 -4 0 6Z" fill="#f4a3b8"/>`);
+  if (c >= 1) s += cloud(30, 30, 1.1, cf) + (c >= 2 ? cloud(150, 22, 1.3, cf) : '') + (grey ? cloud(210, 40, 1, cf) + cloud(90, 44, .9, cf) : '');
+  // land
+  s += `<path d="M0 104 Q50 80 110 96 T210 88 T320 98 V130 H0Z" fill="${hills}"/>`;
+  s += `<path d="M0 118 Q80 108 160 116 T320 112 V168 H0Z" fill="${ground[0]}"/><path d="M0 138 Q110 128 200 136 T320 132 V168 H0Z" fill="${ground[1]}"/>`;
+  s += '<path d="M0 154 Q160 147 320 154 V168 H0Z" fill="#8b8f88"/><path d="M0 161 Q160 154 320 161" stroke="#e9e2c8" stroke-width="1.4" stroke-dasharray="7 7" fill="none"/>';
+  if (season === 'spring' && !snow) s += '<g>' + [[96, 140], [130, 146], [176, 138], [214, 144], [150, 133], [236, 139]]
+    .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="1.8" fill="${['#ffd95a', '#f4a3b8', '#ffffff'][i % 3]}"/>`).join('') + '</g>';
+  // trees
+  const pine = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})${lean}"><rect x="-2.5" y="-6" width="5" height="8" fill="#5a3d24"/>` +
+    `<path d="M0 -44 L12 -26 L-12 -26Z M0 -34 L15 -16 L-15 -16Z M0 -24 L18 -5 L-18 -5Z" fill="${snow ? '#3f6b48' : '#2f6b2a'}"/>` +
+    (snow ? '<path d="M0 -44 L5 -36 L-5 -36Z M-9 -18 h6 M4 -8 h7" stroke="#fff" stroke-width="2" fill="#fff"/>' : '') + '</g>';
+  s += pine(26, 124, 1.15) + pine(56, 128, .85) + pine(304, 126, .95);
+  const leafy = { spring: '#9fd27a', summer: '#4f9a3a', fall: '#e0913a', winter: '' }[season];
+  s += `<g transform="translate(262 128)${lean}"><path d="M-2.4 0 V-22 M0 -18 L-9 -30 M0 -22 L8 -33 M0 -14 L10 -22" stroke="#6b4a2f" stroke-width="3" stroke-linecap="round"/>` +
+    (leafy && !snow ? `<g fill="${leafy}"><circle cx="-8" cy="-30" r="10"/><circle cx="6" cy="-34" r="11"/><circle cx="12" cy="-24" r="8"/><circle cx="-2" cy="-24" r="9"/></g>` : '') +
+    (m === 4 && !snow ? '<g fill="#fbd3e0">' + [[-10, -32], [-3, -38], [7, -36], [12, -26], [-4, -26], [2, -30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join('') + '</g>' : '') +
+    ((m === 8 || m === 9 || town.key === 'applefest') && !snow ? '<g fill="#d33a2c">' + [[-10, -28], [-1, -36], [8, -32], [13, -22], [-4, -22], [3, -26]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('') + '</g>' : '') +
+    '</g>';
+  // easter eggs: today's visitors
+  const seen = [...new Map(today.map(v => [drawingFor(v.group, v.animal), v])).keys()];
+  const spots = [[118, 140], [160, 146], [200, 140], [92, 148], [140, 152]];
+  let k = 0;
+  seen.filter(d => d !== 'truck' && d !== 'mailbox' && d !== 'bird').slice(0, spots.length).forEach(d => { const [x, y] = spots[k++]; s += at(x, y, 1.15, DRAW[d]); });
+  if (seen.includes('bird')) s += at(256, 94, 1.1, DRAW.bird);
+  if (seen.includes('truck')) s += at(66, 162, 1.05, DRAW.truck);
+  if (seen.includes('mailbox')) s += at(284, 152, 1.1, DRAW.mailbox);
+  // town and calendar
+  if (town.key === 'halloween') s += [[140, 151], [176, 153]].map(([x, y]) => at(x, y, 1, '<ellipse cx="0" cy="-5" rx="7" ry="5.6" fill="#e8822a"/><path d="M0 -10 v-3" stroke="#4f7a2a" stroke-width="2"/>' +
+    `<path d="M-3.4 -6.4 l1.4 -1.8 1.4 1.8z M1 -6.4 l1.4 -1.8 1.4 1.8z M-3.6 -3.2 q3.6 2.4 7.2 0" fill="${day ? '#5a3a1a' : '#ffd95a'}" stroke="${day ? '#5a3a1a' : '#ffd95a'}" stroke-width=".7"/>`)).join('');
+  if (town.key === 'applefest' || town.key === 'market') s += at(150, 128, 1, '<path d="M-16 -14 h32 l-4 -8 h-24z" fill="#fff"/><path d="M-12 -22 h4 l2 8 h-8z M0 -22 h4 l3 8 h-7z M10 -22 h2 l4 8 h-4z" fill="#d6453d"/>' +
+    '<path d="M-14 -14 v14 M14 -14 v14" stroke="#6b4a2f" stroke-width="1.6"/><rect x="-11" y="-6" width="22" height="3" fill="#a0692e"/>' +
+    (town.key === 'applefest' ? '<g fill="#d33a2c"><circle cx="-7" cy="-7.8" r="1.8"/><circle cx="-2" cy="-7.8" r="1.8"/><circle cx="3" cy="-7.8" r="1.8"/><circle cx="8" cy="-7.8" r="1.8"/></g>' : '<g fill="#7fbb57"><circle cx="-6" cy="-7.8" r="1.8"/><circle cx="0" cy="-7.8" r="1.8"/></g><circle cx="6" cy="-7.8" r="1.8" fill="#e8822a"/>'));
+  if (town.key === 'july4') s += at(300, 150, 1, '<rect x="-.8" y="-26" width="1.6" height="26" fill="#6b4a2f"/><rect x=".8" y="-26" width="13" height="8" fill="#fff"/>' +
+    '<path d="M.8 -24.4 h13 M.8 -21.2 h13" stroke="#d6453d" stroke-width="1.4"/><rect x=".8" y="-26" width="5.4" height="4.4" fill="#3c5aa6"/>');
+  if (town.key === 'thanks' && !seen.includes('turkey')) s += at(118, 140, 1.15, DRAW.turkey);
+  if (town.key === 'appledrop') s += at(200, 120, 1, '<rect x="-1" y="-40" width="2" height="40" fill="#8b8f88"/><circle cx="0" cy="-42" r="8" fill="#d33a2c"/>' +
+    '<path d="M0 -50 q3 -4 6 -3" stroke="#4f7a2a" stroke-width="2" fill="none"/><g fill="#ffd95a"><circle cx="-12" cy="-48" r="1.2"/><circle cx="12" cy="-38" r="1.2"/><circle cx="-10" cy="-32" r="1"/></g>');
+  if (town.key === 'newyear') s += '<g>' + Array.from({ length: 22 }, (_, i) => `<rect x="${(i * 37) % 300 + 10}" y="${(i * 23) % 90 + 8}" width="3" height="1.6" fill="${['#ffd95a', '#d6453d', '#3c6fb0', '#7fbb57'][i % 4]}" transform="rotate(${i * 40} ${(i * 37) % 300 + 10} ${(i * 23) % 90 + 8})"/>`).join('') + '</g>';
+  if (snow && day) s += at(234, 148, 1, '<circle cx="0" cy="-6" r="6" fill="#fff"/><circle cx="0" cy="-16" r="4.4" fill="#fff"/><circle cx="-1.4" cy="-17" r=".7" fill="#222"/><circle cx="1.4" cy="-17" r=".7" fill="#222"/>' +
+    '<path d="M0 -15.6 l3.4 .8 -3.4 .8z" fill="#e8822a"/><path d="M-5 -9 l-6 -4 M5 -9 l6 -4" stroke="#6b4a2f" stroke-width="1"/><path d="M-4.4 -12 h8.8" stroke="#d6453d" stroke-width="2"/>');
+  // night falls over the land; lights glow on top
+  if (!day) s += '<rect y="70" width="320" height="98" fill="#0b1a33" opacity=".42"/>';
+  if (town.lights) s += '<g class="twinkle">' + [[18, 108], [24, 100], [31, 112], [35, 104], [20, 116], [33, 92], [50, 116], [60, 110], [54, 104], [296, 110], [310, 116], [302, 102]]
+    .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="1.6" fill="${['#ffd95a', '#ff6b5a', '#7fd3ff', '#9ff07a'][i % 4]}" style="animation-delay:${(i % 4) * .4}s"/>`).join('') + '</g>';
+  if (town.key === 'xmas') s += '<path d="M26 72 l2 4.6 5 .4 -3.8 3.2 1.2 4.8 -4.4 -2.6 -4.4 2.6 1.2 -4.8 -3.8 -3.2 5 -.4z" fill="#ffd95a"/>';
+  if (!day && (town.key === 'july4' || town.key === 'newyear')) s += [[90, 40, '#ff6b5a'], [170, 28, '#7fd3ff'], [230, 50, '#ffd95a']].map(([x, y, col], i) =>
+    `<g class="burst" style="animation-delay:${i * .5}s;transform-origin:${x}px ${y}px">` + Array.from({ length: 10 }, (_, j) => { const a = j * Math.PI / 5;
+      return `<path d="M${x + Math.cos(a) * 4} ${y + Math.sin(a) * 4} L${x + Math.cos(a) * 13} ${y + Math.sin(a) * 13}" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/>`; }).join('') + '</g>').join('');
+  if (!day && season === 'summer' && !rain) s += '<g fill="#e8ff7a">' + [[100, 120], [140, 112], [180, 126], [210, 116], [240, 128], [120, 132], [76, 124]]
+    .map(([x, y], i) => `<circle class="firefly" cx="${x}" cy="${y}" r="1.4" style="animation-delay:${i * .37}s"/>`).join('') + '</g>';
+  // weather on top
+  if (rain) s += '<g class="fall" stroke="#dbe9f5" stroke-width="1.4" stroke-linecap="round">' +
+    Array.from({ length: 18 }, (_, i) => `<path d="M${10 + i * 17.5} ${40 + (i % 3) * 14} l-3 8"/>`).join('') + '</g>';
+  if (snow) s += '<g class="fall snow" fill="#fff">' + Array.from({ length: 20 }, (_, i) => `<circle cx="${8 + i * 16}" cy="${30 + (i * 7) % 60}" r="${i % 3 ? 1.6 : 2.2}"/>`).join('') + '</g>';
+  if (fog) s += '<g stroke="#fff" stroke-width="7" opacity=".5" stroke-linecap="round"><path d="M10 100h150M120 118h190M20 134h130"/></g>';
+  if (c >= 95) s += '<path d="M170 46l-9 17h9l-5 15 14-21h-9l5-11z" fill="#ffd95a"/>';
+  if (windy) s += '<g stroke="#fff" stroke-width="1.6" opacity=".7" fill="none" stroke-linecap="round"><path d="M70 66 q20 -6 40 0 t30 -2"/><path d="M150 80 q18 -6 34 0"/></g>';
+  s += '</svg>';
+
+  // words under the picture
+  const lines = town.say ? [town.say] : [];
+  const animals = [...new Set(today.filter(isAnimal).map(v => v.group))], people = today.filter(v => !isAnimal(v));
+  const list = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  if (animals.length) lines.push(list(animals.slice(0, 3).map(g => plural(g, 2).toLowerCase())).replace(/^./, ch => ch.toUpperCase()) + ' came by today!');
+  if (people.length) {
+    const nv = people.filter(v => v.group === 'Vehicles').length, np = people.length - nv;
+    lines.push([nv ? (nv === 1 ? 'A vehicle' : nv + ' vehicles') : '', np ? (np === 1 ? 'a visitor' : np + ' visitors') : ''].filter(Boolean).join(' and ').replace(/^./, ch => ch.toUpperCase()) +
+      (animals.length ? ' stopped by too.' : ' stopped by.'));
+  }
+  if (lines.length < 2) {
+    if (!day && full) lines.push('Full moon tonight!');
+    else if (!day && season === 'summer' && !rain) lines.push('The fireflies are out.');
+    else if (snow) lines.push(day ? 'Snow day! Good weather for animal tracks.' : 'Snow is falling on Fern.');
+    else if (c >= 95) lines.push('Thunder! The animals are hiding.');
+    else if (windy) lines.push('Windy! The cameras will see lots of wiggly branches.');
+  }
+  box.innerHTML = s;
+  const cap = el('figcaption');
+  const top = el('div', 'wxline');
+  if (w && isFinite(w.temp)) top.append(el('b', '', w.temp + '°'), el('span', '', (WX[w.code] || 'Outside') + ' in Warwick'));
+  else top.append(el('span', '', 'Fern, in Warwick'));
+  cap.append(top);
+  lines.slice(0, 3).forEach(t => cap.append(el('p', '', t)));
+  box.append(cap);
+}
+}
+</script>
+</body>
+</html>

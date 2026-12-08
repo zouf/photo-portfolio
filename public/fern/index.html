@@ -130,7 +130,27 @@ h2.sec{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
 .cam.skel .t i+i{width:30%}
 @media(prefers-reduced-motion:no-preference){.skel .ph,.skel .t i{animation:breathe 1.6s ease-in-out infinite alternate}}
 @keyframes breathe{to{opacity:.45}}
-.sync{margin:-4px 0 12px;font-weight:700;color:var(--soft)}
+/* highlights: the newest visitors and whether the recorder is keeping up, before anything else */
+.hi{background:light-dark(#e9f2df,#122218);border-bottom:1px solid var(--line)}
+.hi .wrap{display:grid;gap:12px}
+.hi h2{font-size:clamp(24px,2.8vw,34px)}
+.hilist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.hiitem{display:flex;gap:12px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px 8px 8px;color:var(--ink);font:inherit;min-height:80px}
+button.hiitem{cursor:pointer}
+button.hiitem:hover{border-color:var(--fern)}
+button.hiitem:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hiitem .ph{flex:none;width:112px;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--line)}
+.hiitem img{width:100%;height:100%;object-fit:cover;display:block}
+.hiitem img:not([src]){visibility:hidden}
+.hiitem .t{min-width:0;flex:1}
+.hiitem strong{display:block;font-family:var(--display);font-size:19px;font-weight:600;line-height:1.15}
+.hiitem span{display:block;color:var(--soft);font-weight:700;font-size:14px;margin-top:3px}
+.hiitem.skel .t i{display:block;height:13px;border-radius:7px;background:var(--line);width:70%;margin:4px 0}
+.hiitem.skel .t i+i{width:45%}
+.hiitem.skel{border-color:transparent}
+@media(prefers-reduced-motion:no-preference){.hiitem.skel .ph,.hiitem.skel .t i{animation:breathe 1.6s ease-in-out infinite alternate}}
+.hinone{margin:0;color:var(--soft);font-weight:700;font-size:18px}
+.sync{margin:0;font-weight:700;color:var(--soft)}
 .sync b{color:var(--ink)}
 .sync.late b{color:light-dark(#8a4b00,var(--sun))}
 .note{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px auto;max-width:1240px;font-weight:700}
@@ -318,28 +338,14 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
 <main class="home">
   <div id="err" class="err" hidden></div>
   <div id="note" class="note" role="status" hidden></div>
-  <nav class="secnav" aria-label="Sections"><div class="wrap">
-    <a href="#latest">Latest</a><a href="#timeline">Timeline</a><a href="#events">Events</a>
-  </div></nav>
-
-  <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
-    <div class="parthead"><h2 id="h-latest">Latest</h2>
-      <p>The newest pictures from each camera, straight from the recorder, before Claude checks them.</p></div>
+  <section class="band hi" id="highlights" aria-labelledby="h-hi"><div class="wrap">
+    <h2 id="h-hi">Who came by</h2>
+    <div class="hilist" id="hilist" aria-busy="true"><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="hiitem skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
     <p class="sync" id="sync" hidden></p>
-    <div class="latest">
-      <div class="cams" id="cams" aria-busy="true"><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
-      <figure class="scene" id="scene"></figure>
-    </div>
   </div></section>
-
-  <section class="band part" id="timeline" aria-labelledby="h-timeline"><div class="wrap">
-    <div class="parthead"><h2 id="h-timeline">Timeline</h2>
-      <p>Go back day by day. Each dot is a visit: green for animals, gray for people and vehicles.</p></div>
-    <div class="tlwrap">
-      <div class="tl" id="tl"></div>
-      <aside class="sum" id="sum" aria-label="Who came by"></aside>
-    </div>
-  </div></section>
+  <nav class="secnav" aria-label="Sections"><div class="wrap">
+    <a href="#events">Events</a><a href="#timeline">Timeline</a><a href="#latest">Latest</a>
+  </div></nav>
 
   <section class="band part" id="events" aria-labelledby="h-events"><div class="wrap">
     <div class="parthead"><h2 id="h-events">Events</h2>
@@ -352,6 +358,24 @@ body.tv .tvstage{display:grid;position:fixed;inset:0;grid-template-rows:minmax(0
     </div>
     <div id="gallery"></div>
   </div></section>
+
+  <section class="band part" id="timeline" aria-labelledby="h-timeline"><div class="wrap">
+    <div class="parthead"><h2 id="h-timeline">Timeline</h2>
+      <p>Go back day by day. Each dot is a visit: green for animals, gray for people and vehicles.</p></div>
+    <div class="tlwrap">
+      <div class="tl" id="tl"></div>
+      <aside class="sum" id="sum" aria-label="Who came by"></aside>
+    </div>
+  </div></section>
+  <section class="band part" id="latest" aria-labelledby="h-latest"><div class="wrap">
+    <div class="parthead"><h2 id="h-latest">Latest</h2>
+      <p>The newest pictures from each camera.</p></div>
+    <div class="latest">
+      <div class="cams" id="cams" aria-busy="true"><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div><div class="cam skel" aria-hidden="true"><div class="ph"></div><div class="t"><i></i><i></i></div></div></div>
+      <figure class="scene" id="scene"></figure>
+    </div>
+  </div></section>
+
   <section class="band" style="padding-top:0"><div class="wrap">
     <details class="about" id="about"><summary>About this app</summary>
       <p>The recorder at Fern uploads the cameras' motion pictures to Google Drive. Every 5 minutes a small Google
@@ -541,6 +565,7 @@ function render() {
   renderTimeline();
   renderLinks(d.links);
   renderSync(d);
+  renderHighlights(all);
 
   // Events: first the type (animals, people, vehicles), then for animals which kind
   const typeOf = s => isAnimal(s) ? 'Animals' : s.group === 'People' ? 'People' : 'Vehicles';
@@ -1136,6 +1161,25 @@ function load() {
       if (!opened) { opened = true; openFromLink(); }
     })
     .catch(e => { const b = $('err'); b.textContent = 'Could not load the animals right now: ' + (e && e.message || e); b.hidden = MODE === 'tv'; });
+}
+/* highlights: a one-line count of the last 24 hours, then the three newest visitors (any age) */
+function renderHighlights(all) {
+  const box = $('hilist'); box.replaceChildren(); box.removeAttribute('aria-busy');
+  const day = all.filter(s => { const t = toDate(s.takenAt); return t && Date.now() - t < 864e5; });
+  const by = {}; day.forEach(s => { by[s.group] = (by[s.group] || 0) + 1; });
+  const parts = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([g, n]) => n + ' ' + plural(g, n).toLowerCase());
+  const list = parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+  $('h-hi').textContent = list ? 'In the last 24 hours: ' + list : 'Nobody came by in the last 24 hours';
+  const top = all.slice(0, 3);
+  if (!top.length) { box.append(el('p', 'hinone', 'No visitors yet. The cameras are watching.')); return; }
+  top.forEach((s, i) => {
+    const b = el('button', 'hiitem'), ph = el('div', 'ph'), img = el('img'), t = el('div', 't'), d = toDate(s.takenAt);
+    img.alt = ''; ph.append(img); showFirst(img, [s.photo].concat(s.frames || []), 320);
+    const name = s.count > 1 ? s.count + ' × ' + s.animal : s.animal;
+    t.append(el('strong', '', name), el('span', '', (d ? ago(d) : '') + ', ' + camsOf(s)));
+    b.append(ph, t); b.setAttribute('aria-label', name + ', ' + (d ? when(d) : '') + ', ' + camsOf(s));
+    b.onclick = () => openViewer(top, i); box.append(b);
+  });
 }
 function say(text) { const n = $('note'); n.textContent = text; n.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { n.hidden = true; }, 8000); }
 /* how fresh the camera pictures are: when the recorder last uploaded anything, and when the data was made */

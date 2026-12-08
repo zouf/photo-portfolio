@@ -78,6 +78,26 @@ img{display:block;max-width:100%}
 .twinkle circle,.firefly{animation:blink 1.6s ease-in-out infinite}
 .burst{animation:burst 2.4s ease-out infinite}
 @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+.scene svg{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.scene .tap{transform-box:fill-box;transform-origin:50% 100%}
+.scene .tap:focus{outline:none}.scene .tap:focus-visible{outline:2px solid #ffd95a}
+.scene .hop{animation:hop .55s ease-out}
+@keyframes hop{30%{transform:translateY(-14px) scale(1.08)}60%{transform:translateY(0) scale(.96,1.04)}}
+.scene .wiggle{animation:wiggle .7s ease-in-out}
+@keyframes wiggle{20%{transform:rotate(-7deg)}45%{transform:rotate(6deg)}70%{transform:rotate(-3deg)}}
+.scene .spinme{transform-origin:50% 50%;animation:sunspin 1.1s ease-in-out}
+@keyframes sunspin{50%{transform:rotate(180deg) scale(1.35)}100%{transform:rotate(360deg)}}
+.scene .peek{transform-box:fill-box;transform-origin:50% 100%;animation:peek 1.9s ease-in-out forwards}
+@keyframes peek{0%{transform:scaleY(0)}18%{transform:scaleY(1.1)}26%,70%{transform:scaleY(1)}62%{transform:scaleY(1) rotate(-6deg)}100%{transform:scaleY(0)}}
+.scene .fly{animation:fly 2.6s linear forwards}
+@keyframes fly{to{transform:translateX(380px) translateY(-18px)}}
+.scene .shoot{animation:shoot 1.1s ease-in forwards}
+@keyframes shoot{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(-190px,70px);opacity:0}}
+.scene .drop{animation:drop 1.3s ease-in forwards}
+@keyframes drop{to{transform:translateY(46px) rotate(140deg);opacity:0}}
+.scene .bubble{transform-box:fill-box;transform-origin:50% 100%;animation:bubble 1.4s ease-out forwards}
+@keyframes bubble{0%{transform:scale(.3);opacity:0}15%{transform:scale(1.05);opacity:1}25%,80%{transform:scale(1);opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.scene .hop,.scene .wiggle,.scene .spinme,.scene .peek,.scene .fly,.scene .shoot,.scene .drop{animation:none}.scene .peek,.scene .fly,.scene .shoot,.scene .drop{display:none}}
 @keyframes burst{0%{transform:scale(.2);opacity:0}20%{opacity:1}80%{transform:scale(1);opacity:.9}100%{transform:scale(1.1);opacity:0}}
 
 .hero{display:grid;gap:14px}
@@ -1331,6 +1351,56 @@ const DRAW = {
   mailbox: '<rect x="-1" y="-12" width="2.2" height="12" fill="#6b4a2f"/><rect x="-6" y="-19" width="11" height="7.4" rx="3.4" fill="#3c6fb0"/>' +
     '<path d="M4.4 -18 v-6 h4 v2.6 h-4" fill="#d6453d" stroke="#d6453d" stroke-width=".6"/>',
 };
+/**
+ * Tapping the cartoon: today's animals hop, say what they are and open their visit; trees wiggle and drop
+ * leaves (or snow); the sun spins; the moon and the night sky send a shooting star; the day sky a bird;
+ * and the ground has someone different peeking up each time.
+ */
+const PEEKERS = ['rabbit', 'deer', 'squirrel', 'fox', 'turkey', 'raccoon', 'bear'];
+let peekTurn = 0;
+function sceneTaps(svg, today, { day, snow, season }) {
+  if (!svg) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (html, ms) => { const g = document.createElementNS(NS, 'g'); g.innerHTML = html; svg.append(g); setTimeout(() => g.remove(), ms); return g; };
+  const replay = (node, cls) => { node.classList.remove(cls); void node.getBBox(); node.classList.add(cls); setTimeout(() => node.classList.remove(cls), 1200); };
+  const visitsOf = d => today.filter(v => drawingFor(v.group, v.animal) === d).sort((a, b) => (a.takenAt < b.takenAt ? 1 : -1));
+  const shootingStar = () => add('<g class="shoot"><path d="M300 12 l26 -9" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".6"/><circle cx="300" cy="12" r="2.2" fill="#fff"/></g>', 1300);
+  const point = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const go = (e, target) => {
+    const t = target || e.target.closest('.tap');
+    if (t && t.classList.contains('critter')) {
+      const d = t.dataset.d, list = visitsOf(d), v = list[0];
+      replay(t, 'hop');
+      if (!v) return;
+      const n = list.reduce((a, x) => a + (x.count || 1), 0), b = t.getBBox();
+      const name = d === 'truck' ? (list.length > 1 ? list.length + ' vehicles' : 'A vehicle') : d === 'mailbox' ? (list.length > 1 ? list.length + ' visitors' : 'A visitor')
+        : (n > 1 ? n + ' ' + plural(v.group, n).toLowerCase() : 'A ' + plural(v.group, 1).toLowerCase());
+      const text = name + '! ' + clock(toDate(v.takenAt)), w = text.length * 4.6 + 12, cx = Math.min(Math.max(b.x + b.width / 2, w / 2 + 4), 316 - w / 2);
+      add(`<g class="bubble"><rect x="${cx - w / 2}" y="${b.y - 22}" width="${w}" height="15" rx="7.5" fill="#fff" stroke="#2f3b2c" stroke-width=".8"/>` +
+        `<path d="M${cx - 3} ${b.y - 7.4} l3 4 l3 -4z" fill="#fff"/><text x="${cx}" y="${b.y - 11.6}" text-anchor="middle" font-size="8.4" font-weight="800" fill="#2f3b2c" font-family="system-ui,sans-serif">${text.replace(/[<&]/g, '')}</text></g>`, 1500);
+      setTimeout(() => { openViewer(list, 0); if (v.frames && v.frames.length > 1) flip(); }, 900);
+      return;
+    }
+    if (t && t.classList.contains('tree')) {
+      replay(t, 'wiggle');
+      const b = t.getBBox(), col = snow || season === 'winter' ? '#ffffff' : season === 'fall' ? '#e0913a' : season === 'spring' ? '#f4a3b8' : '#6aa94a';
+      add(Array.from({ length: 6 }, (_, i) => `<circle class="drop" cx="${b.x + b.width * (.2 + i * .12)}" cy="${b.y + b.height * (.25 + (i % 3) * .15)}" r="${snow || season === 'winter' ? 1.6 : 2}" fill="${col}" style="animation-delay:${i * .08}s"/>`).join(''), 1800);
+      return;
+    }
+    if (t && t.classList.contains('sun')) { replay(t, 'spinme'); return; }
+    if (t && t.classList.contains('moon')) { shootingStar(); return; }
+    const p = point(e);
+    if (p.y < 100) {
+      if (!day) { shootingStar(); return; }
+      add(`<g class="fly"><g transform="translate(-20 ${Math.max(18, p.y)})">${DRAW.bird}</g></g>`, 2700);
+      return;
+    }
+    const who = PEEKERS[peekTurn++ % PEEKERS.length], x = Math.min(Math.max(p.x, 20), 300), y = Math.min(Math.max(p.y + 6, 120), 158);
+    add(`<g class="peek">${at(x, y, 1.2, DRAW[who])}</g>`, 2000);
+  };
+  svg.addEventListener('click', e => go(e));
+  svg.querySelectorAll('.critter').forEach(c => c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e, c); } }));
+}
 function drawingFor(group, name) {
   const t = (group + ' ' + name).toLowerCase();
   if (/vehicle|truck|car|van/.test(t)) return 'truck';
@@ -1380,8 +1450,10 @@ function renderScene(w, today) {
   if (!day) s += '<g fill="#fff">' + [[20, 14], [48, 30], [80, 12], [112, 26], [150, 10], [186, 22], [214, 8], [236, 34], [300, 16], [140, 40]]
     .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? .9 : 1.3}" opacity="${i % 2 ? .6 : .95}"/>`).join('') + '</g>';
   if (!grey && !rain && !snow) {
-    if (day) s += '<circle cx="266" cy="32" r="15" fill="#ffd95a"/><circle cx="266" cy="32" r="21" fill="#ffd95a" opacity=".25"/>';
-    else if (phase > .04 && phase < .96) s += `<circle cx="266" cy="30" r="${mr}" fill="#f6eec2" mask="url(#moonmask)"/>` + (full ? '<circle cx="266" cy="30" r="19" fill="#f6eec2" opacity=".18"/>' : '');
+    if (day) s += '<g class="tap sun"><circle cx="266" cy="32" r="21" fill="#ffd95a" opacity=".25"/><circle cx="266" cy="32" r="15" fill="#ffd95a"/>' +
+      '<g stroke="#ffd95a" stroke-width="2.4" stroke-linecap="round" opacity=".7">' + [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = i * Math.PI / 4;
+        return `<path d="M${266 + Math.cos(a) * 24} ${32 + Math.sin(a) * 24} L${266 + Math.cos(a) * 29} ${32 + Math.sin(a) * 29}"/>`; }).join('') + '</g></g>';
+    else if (phase > .04 && phase < .96) s += `<g class="tap moon"><circle cx="266" cy="30" r="19" fill="#f6eec2" opacity="${full ? .18 : 0}"/><circle cx="266" cy="30" r="${mr}" fill="#f6eec2" mask="url(#moonmask)"/></g>`;
   }
   const cloud = (x, y, k, f) => at(x, y, k, `<g fill="${f}"><ellipse cx="0" cy="0" rx="16" ry="9"/><ellipse cx="12" cy="-6" rx="12" ry="10"/><ellipse cx="25" cy="1" rx="14" ry="8"/></g>`);
   const cf = !day ? '#4d5d80' : grey ? '#eef1f3' : '#ffffff';
@@ -1394,24 +1466,25 @@ function renderScene(w, today) {
   if (season === 'spring' && !snow) s += '<g>' + [[96, 140], [130, 146], [176, 138], [214, 144], [150, 133], [236, 139]]
     .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="1.8" fill="${['#ffd95a', '#f4a3b8', '#ffffff'][i % 3]}"/>`).join('') + '</g>';
   // trees
-  const pine = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})${lean}"><rect x="-2.5" y="-6" width="5" height="8" fill="#5a3d24"/>` +
+  const pine = (x, y, k) => `<g class="tap tree"><g transform="translate(${x} ${y}) scale(${k})${lean}"><rect x="-2.5" y="-6" width="5" height="8" fill="#5a3d24"/>` +
     `<path d="M0 -44 L12 -26 L-12 -26Z M0 -34 L15 -16 L-15 -16Z M0 -24 L18 -5 L-18 -5Z" fill="${snow ? '#3f6b48' : '#2f6b2a'}"/>` +
-    (snow ? '<path d="M0 -44 L5 -36 L-5 -36Z M-9 -18 h6 M4 -8 h7" stroke="#fff" stroke-width="2" fill="#fff"/>' : '') + '</g>';
+    (snow ? '<path d="M0 -44 L5 -36 L-5 -36Z M-9 -18 h6 M4 -8 h7" stroke="#fff" stroke-width="2" fill="#fff"/>' : '') + '</g></g>';
   s += pine(26, 124, 1.15) + pine(56, 128, .85) + pine(304, 126, .95);
   const leafy = { spring: '#9fd27a', summer: '#4f9a3a', fall: '#e0913a', winter: '' }[season];
-  s += `<g transform="translate(262 128)${lean}"><path d="M-2.4 0 V-22 M0 -18 L-9 -30 M0 -22 L8 -33 M0 -14 L10 -22" stroke="#6b4a2f" stroke-width="3" stroke-linecap="round"/>` +
+  s += `<g class="tap tree"><g transform="translate(262 128)${lean}"><path d="M-2.4 0 V-22 M0 -18 L-9 -30 M0 -22 L8 -33 M0 -14 L10 -22" stroke="#6b4a2f" stroke-width="3" stroke-linecap="round"/>` +
     (leafy && !snow ? `<g fill="${leafy}"><circle cx="-8" cy="-30" r="10"/><circle cx="6" cy="-34" r="11"/><circle cx="12" cy="-24" r="8"/><circle cx="-2" cy="-24" r="9"/></g>` : '') +
     (m === 4 && !snow ? '<g fill="#fbd3e0">' + [[-10, -32], [-3, -38], [7, -36], [12, -26], [-4, -26], [2, -30]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join('') + '</g>' : '') +
     ((m === 8 || m === 9 || town.key === 'applefest') && !snow ? '<g fill="#d33a2c">' + [[-10, -28], [-1, -36], [8, -32], [13, -22], [-4, -22], [3, -26]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('') + '</g>' : '') +
-    '</g>';
+    '</g></g>';
   // easter eggs: today's visitors
   const seen = [...new Map(today.map(v => [drawingFor(v.group, v.animal), v])).keys()];
   const spots = [[118, 140], [160, 146], [200, 140], [92, 148], [140, 152]];
   let k = 0;
-  seen.filter(d => d !== 'truck' && d !== 'mailbox' && d !== 'bird').slice(0, spots.length).forEach(d => { const [x, y] = spots[k++]; s += at(x, y, 1.15, DRAW[d]); });
-  if (seen.includes('bird')) s += at(256, 94, 1.1, DRAW.bird);
-  if (seen.includes('truck')) s += at(66, 162, 1.05, DRAW.truck);
-  if (seen.includes('mailbox')) s += at(284, 152, 1.1, DRAW.mailbox);
+  const critter = (d, x, y, k) => `<g class="tap critter" data-d="${d}" tabindex="0" role="button" aria-label="Watch today's ${d === 'mailbox' ? 'visitor' : d === 'paws' ? 'animal' : d}">${at(x, y, k, DRAW[d])}</g>`;
+  seen.filter(d => d !== 'truck' && d !== 'mailbox' && d !== 'bird').slice(0, spots.length).forEach(d => { const [x, y] = spots[k++]; s += critter(d, x, y, 1.15); });
+  if (seen.includes('bird')) s += critter('bird', 256, 94, 1.1);
+  if (seen.includes('truck')) s += critter('truck', 66, 162, 1.05);
+  if (seen.includes('mailbox')) s += critter('mailbox', 284, 152, 1.1);
   // town and calendar
   if (town.key === 'halloween') s += [[140, 151], [176, 153]].map(([x, y]) => at(x, y, 1, '<ellipse cx="0" cy="-5" rx="7" ry="5.6" fill="#e8822a"/><path d="M0 -10 v-3" stroke="#4f7a2a" stroke-width="2"/>' +
     `<path d="M-3.4 -6.4 l1.4 -1.8 1.4 1.8z M1 -6.4 l1.4 -1.8 1.4 1.8z M-3.6 -3.2 q3.6 2.4 7.2 0" fill="${day ? '#5a3a1a' : '#ffd95a'}" stroke="${day ? '#5a3a1a' : '#ffd95a'}" stroke-width=".7"/>`)).join('');
@@ -1463,6 +1536,7 @@ function renderScene(w, today) {
     else if (windy) lines.push('Windy! The cameras will see lots of wiggly branches.');
   }
   box.innerHTML = s;
+  sceneTaps(box.querySelector('svg'), today, { day, snow, season });
   const cap = el('figcaption');
   const top = el('div', 'wxline');
   if (w && isFinite(w.temp)) top.append(el('b', '', w.temp + '°'), el('span', '', (WX[w.code] || 'Outside') + ' in Warwick'));

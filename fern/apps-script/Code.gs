@@ -18,6 +18,14 @@ const CONFIG = {
 
   // Friendly names for the NVR channels (the "ch5" in NVR_ch5_20261206121406_E.jpg).
   CAMERA_NAMES: { 1: 'Driveway', 2: 'Side door', 3: 'Barn', 4: 'Front door', 5: 'Backyard' },
+  // What each camera looks at, for the prompt (by channel). Edit freely when a camera moves.
+  CAMERA_NOTES: {
+    1: 'looks up the long paved driveway to the road, with trash bins on the left and trees on both sides. Street and neighbors\' lights show at the far end, and Poppy, next door, parks and moves his pickups (a Silverado 1500 and a black 2500) at the far end.',
+    2: 'looks along the house wall at a small porch with steps and a bench, three round shrubs beside a walkway, and lawn on the right.',
+    3: 'looks across a gravel yard with a long metal barn on the right, woods behind, and the road at the far left.',
+    4: 'looks at the covered front porch: a deck, a package bin, a small table and chairs, with Adirondack chairs and pumpkins on the lawn to the left. A porch light keeps this camera in color at night.',
+    5: 'looks over the backyard: a deck, lawn, shrubs and a tree, with woods behind.',
+  },
 
   // Claude model that looks at the pictures. Haiku 5.5 is the cheapest Claude model;
   // thinking is off and effort is low to keep each check small. For better species
@@ -34,7 +42,7 @@ const CONFIG = {
   // on the dashboard, under "People" and "Vehicles". The animal hero and TV mode stay animals only.
   RECORD_VISITORS: true,
 
-  FRAMES_PER_VISIT: 3,          // frames from each motion burst that Claude looks at
+  FRAMES_PER_VISIT: 8,          // frames from each motion burst that Claude looks at (spread evenly over the burst)
   VISIT_GAP_SECONDS: 20,        // a pause longer than this starts a new visit
   EVENT_GAP_MINUTES: 20,        // on the page, visits from one camera of the same kind (Deer, Vehicles)
                                 // less than this apart show as one event
@@ -134,12 +142,13 @@ function lookForVisits_(started) {
     for (const visit of ready) {
       if (done.has(visit.key)) continue;
       if (Date.now() - started > CONFIG.MAX_RUN_MS) break;
-      const result = lookAtVisit_(visit);
+      const result = lookAtVisit_(visit, visits);
       const outcome = !result ? 'no image' : result.animal ? 'animal'
         : result.refused ? 'declined' : result.person_or_vehicle ? 'person/vehicle' : 'dud';
       if (outcome === 'animal' || (outcome === 'person/vehicle' && CONFIG.RECORD_VISITORS)) {
         appendTextRow_(sightings, sightingRow_(visit, result, outcome === 'animal' ? 'animal' : 'visitor'));
       }
+      rememberAlert_(visit, outcome, result);
       const trashed = outcome === 'dud' && CONFIG.TRASH_DUDS ? trashPhotos_(visit.frames) : 0;
       // Saved right away, so a run that Apps Script cuts off never loses or repeats work.
       appendTextRow_(checked, [visit.key, visit.frames[0].takenAt, cameraName_(visit.ch), outcome,
@@ -489,21 +498,23 @@ function jpegOk_(b) {
     (b[b.length - 2] & 255) === 0xFF && (b[b.length - 1] & 255) === 0xD9;
 }
 
-/** Returns Claude's verdict for one visit, or null if no frame could be read. */
-function lookAtVisit_(visit) {
+/**
+ * Returns Claude's verdict for one visit, or null if no frame could be read. `others` is every visit found in this
+ * run (so the prompt can say which other cameras had motion at the same time); left out for re-checks of old visits.
+ */
+function lookAtVisit_(visit, others) {
   const picks = pickFrames_(visit.frames, CONFIG.FRAMES_PER_VISIT);
+  // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
+  if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
   const images = [];
-  picks.forEach(f => {
-    // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
-    if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
-    const blob = photoBlob_(f.id, 1024);
+  photoBlobs_(picks.map(f => f.id), 1024).forEach((blob, i) => {
     // the recorder sometimes uploads junk that isn't a picture; Claude refuses the whole alert over one
-    if (blob && jpegOk_(blob.getBytes())) images.push({ frame: f, b64: Utilities.base64Encode(blob.getBytes()), mime: blob.getContentType() || 'image/jpeg' });
+    if (blob && jpegOk_(blob.getBytes())) images.push({ frame: picks[i], b64: Utilities.base64Encode(blob.getBytes()), mime: blob.getContentType() || 'image/jpeg' });
   });
   // Without fetches Claude can't be asked either: stop here, and this visit is tried again next run.
   if (FETCH_OUT_) throw new Error("Google's daily fetch allowance is used up; trying again later");
   if (!images.length) return null;
-  const verdict = askClaude_(images, cameraName_(visit.ch), conditions_(images[0].frame.takenAt));
+  const verdict = askClaude_(images, visit.ch, conditions_(images[0].frame.takenAt), memory_(visit, others));
   const best = Math.max(0, Math.min(images.length - 1, Number(verdict.best_frame) || 0));
   verdict.bestFrame = images[best].frame;
   return verdict;
@@ -533,16 +544,18 @@ const VERDICT_SCHEMA = {
   additionalProperties: false,
 };
 
-function askClaude_(images, camera, conditions) {
+function askClaude_(images, ch, conditions, memory) {
   const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   if (!key) throw new Error('Missing ANTHROPIC_API_KEY script property.');
 
   const content = [];
+  // label each frame with its time when the times are known (re-checks of old visits only know the first)
+  const timed = new Set(images.map(img => img.frame.takenAt)).size > 1;
   images.forEach((img, i) => {
-    content.push({ type: 'text', text: `Frame ${i}:` });
+    content.push({ type: 'text', text: timed ? `Frame ${i} (${clock_(img.frame.takenAt, true)}):` : `Frame ${i}:` });
     content.push({ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } });
   });
-  content.push({ type: 'text', text: classifierPrompt_(images.length, camera, conditions) });
+  content.push({ type: 'text', text: classifierPrompt_({ n: images.length, camera: cameraName_(ch), notes: CONFIG.CAMERA_NOTES[ch] || '', conditions, memory }) });
 
   const body = {
     model: CONFIG.MODEL,
@@ -579,23 +592,42 @@ function askClaude_(images, camera, conditions) {
   return v;
 }
 
-/** What Haiku is asked about one alert. `conditions` is conditions_(): the time, daylight and that hour's weather. */
-function classifierPrompt_(n, camera, conditions) {
-  return `These ${n} frames, in time order, come from one motion alert on the "${camera}" camera at a family home in the woods in Warwick, NY. Most alerts are nothing, and these never count however much they move: rain or snow falling, drops or flakes on the lens, trees, branches and leaves blowing in the wind, shadows and sunlight changing, night-vision noise, bugs, moths, dust or spider webs at the lens, lights glowing or flickering in one place. Some frames may be cut off with a flat gray area: the recorder lost part of the picture, so ignore the gray part. Only report a real animal, person or vehicle that someone looking at the frames would plainly see. When in doubt, it is nothing.
+/**
+ * What Haiku is asked about one alert, after its frames. `conditions` is conditions_() (time, daylight, that hour's
+ * weather) and `memory` is memory_() (what the cameras saw around then). The About page shows this word for word.
+ */
+function classifierPrompt_({ n, camera, notes, conditions, memory }) {
+  return `These ${n} frames, in time order, are one motion alert from the "${camera}" security camera at Fern, a family home in the woods in Warwick, NY. Decide whether a real animal, person or moving vehicle is in them.
 
-When these were taken, and the weather that hour (from a weather service):
+## The camera
+${camera} ${notes || ''}
+
+## When, and the weather that hour (from a weather service)
 ${conditions || 'Not known for this alert.'}
-Go by this. After dark the cameras switch to infrared night vision: the picture is black and white, the camera's own infrared light makes anything close to the lens (bugs, moths, dust, cobwebs, raindrops) glow white and blurry, animals' eyes can shine, and pale grass, frost and dead leaves can look like snow. Say rain or snow was falling only if the weather above says it was, and say there is snow on the ground or on plants only if the weather above says there is snow on the ground (if the weather isn't known, only if it is plain to see). Otherwise specks, dots and streaks near the lens are bugs or dust.
 
-seen: first, one plain sentence about what is actually in the frames, before deciding anything. Say so if it is rain, snow, wind or bugs at the lens.
-animal_visibility: "clear" only if an animal is plainly visible: you can see its body and shape well enough that a child looking at the picture would say "there's a deer" (or bird, fox, cat...). "unclear" for a blur, smudge, streak, glowing eyes alone, a dark shape, something tiny or mostly hidden, or anything you would have to guess at. "none" if there is no animal.
+## What the cameras saw around this time
+${memory || 'Nothing recorded around this time.'}
+This is background to help you make sense of the frames: headlights here may be the car another camera saw, and a camera that keeps sending wind alerts is probably doing it again. Judge only what is in these frames, and never report something because another camera saw it.
+
+## How to judge
+Most alerts are nothing. These never count, however much they move:
+- wind moving trees, branches, shrubs and leaves; shadows and sunlight changing; lights that glow or flicker in one place
+- rain or snow falling, drops or flakes on the lens, bugs, moths, dust and cobwebs near the lens
+- night-vision grain, and flat gray areas where the recorder cut a picture off (ignore those parts)
+After dark most cameras switch to infrared night vision: black and white, with anything near the lens glowing white and blurry, animals' eyes shining, and frost, pale grass or dead leaves looking like snow. Say rain or snow was falling, or that snow is on the ground, only if the weather above says so (if the weather isn't known, only if it is plain to see); otherwise specks and streaks near the lens are bugs or dust.
+A vehicle counts only if it moves: it drives in, out or through (it is in some frames and not others), or is in a clearly different place in the last frame than in the first, anywhere in the picture, the far end of the driveway included. At night a car may show only as its headlights: lights sweeping across the yard or driveway, one frame washed out by headlights pointing at the camera that are not in the other frames, or a pair of headlights in a different place from frame to frame all mean a car is driving, even if the car itself can't be made out. A vehicle that stays put doesn't count, even if its lights are on or change.
+Report only what someone looking at the frames would plainly see. When in doubt, it is nothing.
+
+## Your answer
+seen: first, before deciding anything, one plain sentence about what is in the frames. If it is nothing, name the cause (wind in the shrubs, bugs at the lens, headlights of a parked car...).
+animal_visibility: "clear" only if an animal is plainly visible: its body and shape, so a child looking would say "there's a deer" (or bird, fox, cat...). "unclear" for a blur, smudge, streak, glowing eyes alone, a dark shape, something tiny or mostly hidden, or anything you would have to guess at. "none" if there is no animal.
 animal: true only when animal_visibility is "clear". Lawn ornaments, toys and statues are not animals.
-person: true if a person is plainly visible: you can see their body, not just a speck or a shadow.
-vehicles: compare the first frame with the last frame. For each vehicle, say where it is in the first frame and where it is in the last frame (for example "gray pickup at the top of the driveway in frame 0; gone in the last frame"). Write "none" if there is no vehicle.
-vehicle_moving: true if a vehicle drives in, drives out, drives through (it is in some frames and not in others), or is in a clearly different place in the last frame than in the first, anywhere in the picture, including the far end of the driveway. At night, also true when a car's headlights sweep across the driveway or yard as it drives in or out. If your vehicles note says a vehicle is in some frames and not others, or changes place, this must be true. False if every vehicle stays in the same place, even if its lights are on or change, and false for lights that glow or flicker in one place, or bright streaks of rain or snow.
-where: if animal, person or vehicle_moving is true, where in the picture to look for it in best_frame, in a few plain words someone can follow at a glance (for example "top left, at the end of the driveway", "middle, on the lawn", "right edge, by the barn"). Otherwise "".
-If animal is true: best_frame is the frame number where it is easiest to see; animal_name is the most specific name you are confident in (for example "White-tailed deer", "Wild turkey", "Red fox", "Gray squirrel"); group is a short kid-friendly category (for example "Deer", "Turkey", "Fox", "Squirrel", "Bird", "Rabbit", "Bear", "Cat", "Dog"); count is how many you can see; caption is one cheerful sentence for a young child about what the animal is doing, under 20 words, no emoji.
-If animal is false but person or vehicle_moving is true: best_frame is the frame where it is easiest to see; animal_name is a short plain description (for example "Gray pickup truck", "Delivery van", "Person walking", "Mail carrier", "Two people", "Bicycle"); group is "People" if a person is the main subject, otherwise "Vehicles"; count is how many; caption is one plain sentence about what happens, under 20 words, no emoji (for example "A gray pickup truck drives up the driveway."). Describe only what is visible; do not guess who anyone is.
+person: true if a person is plainly visible: their body, not just a speck or a shadow.
+vehicles: for each vehicle (or pair of headlights), where it is in the first frame and in the last (for example "gray pickup at the top of the driveway in frame 0; gone by frame 5"). "none" if there is none.
+vehicle_moving: true if a vehicle moves as described above. If your vehicles note says a vehicle is in some frames and not others, or changes place, this must be true.
+where: if animal, person or vehicle_moving is true, where to look in best_frame, in a few plain words someone can follow at a glance ("top left, at the end of the driveway", "middle, on the lawn", "right edge, by the barn"). Otherwise "".
+If animal is true: best_frame is the frame where it is easiest to see; animal_name is the most specific name you are sure of ("White-tailed deer", "Wild turkey", "Red fox", "Gray squirrel"); group is a short kid-friendly category ("Deer", "Turkey", "Fox", "Squirrel", "Bird", "Rabbit", "Bear", "Cat", "Dog"); count is how many you can see; caption is one cheerful sentence for a young child about what it is doing, under 20 words, no emoji.
+If animal is false but person or vehicle_moving is true: best_frame is the frame where it is easiest to see; animal_name is a short plain description ("Gray pickup truck", "Delivery van", "Person walking", "Car headlights"); group is "People" if a person is the main subject, otherwise "Vehicles"; count is how many; caption is one plain sentence about what happens, under 20 words, no emoji ("A gray pickup truck drives up the driveway."). Describe only what is visible; don't guess who anyone is.
 Otherwise: best_frame 0, animal_name "", group "", count 0, caption "".`;
 }
 
@@ -604,8 +636,9 @@ function aboutPrompt_() {
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
   const example = conditions_(now);
   return { model: CONFIG.MODEL, frames: CONFIG.FRAMES_PER_VISIT,
-    text: classifierPrompt_(CONFIG.FRAMES_PER_VISIT, '<the camera\'s name>',
-      example ? '<filled in for each alert; right now it would say:>\n' + example : '<the time, daylight and that hour\'s weather>') };
+    text: classifierPrompt_({ n: CONFIG.FRAMES_PER_VISIT, camera: 'Driveway', notes: CONFIG.CAMERA_NOTES[1] + ' <this line is each camera\'s own>',
+      conditions: example ? '<filled in for each alert; right now it would say:>\n' + example : '<the time, daylight and that hour\'s weather>',
+      memory: '<filled in for each alert from the last checks, for example:>\n' + (memory_(null) || 'Nothing recorded around this time.') }) };
 }
 
 function sightingRow_(visit, v, kind) {
@@ -656,6 +689,33 @@ function photoBlob_(fileId, size) {
     console.warn(`Photo ${fileId}: ${PHOTO_ERR_}`);
   }
   return null;
+}
+
+/**
+ * Several photos at once: the thumbnails are fetched together (UrlFetchApp.fetchAll), which keeps 8 frames per
+ * alert about as quick as 3 were. Any that fail are fetched one by one through photoBlob_(). Same order as `ids`.
+ */
+function photoBlobs_(ids, size) {
+  if (FETCH_OUT_ || ids.length < 2) return ids.map(id => photoBlob_(id, size));
+  const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  const reqs = ids.map(id => {
+    try {
+      const link = Drive.Files.get(id, { fields: 'thumbnailLink' }).thumbnailLink;
+      return link ? { url: link.replace(/=s\d+$/, '') + '=s' + size, headers: auth, muteHttpExceptions: true } : null;
+    } catch (err) { return null; }
+  });
+  let res;
+  try {
+    res = UrlFetchApp.fetchAll(reqs.filter(Boolean));
+  } catch (err) {
+    if (/too many times/i.test(err.message)) FETCH_OUT_ = true;
+    return ids.map(id => photoBlob_(id, size));
+  }
+  let j = 0;
+  return ids.map((id, i) => {
+    const r = reqs[i] ? res[j++] : null;
+    return r && r.getResponseCode() === 200 && r.getBlob().getBytes().length > 500 ? r.getBlob() : photoBlob_(id, size);
+  });
 }
 
 /* ---------------------------------------------------------- dashboard -- */
@@ -1066,7 +1126,7 @@ function conditions_(takenAt) {
   if (di >= 0 && w.rise[di] && w.set[di]) {
     const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), rise = toMin(w.rise[di]), set = toMin(w.set[di]);
     const sun = `Sunrise was at ${clock(Math.floor(rise / 60), rise % 60)} and sunset at ${clock(Math.floor(set / 60), set % 60)}`;
-    if (mins < rise - 30 || mins > set + 30) lines.push(`${sun}, so it was dark and the camera was in black-and-white infrared night vision.`);
+    if (mins < rise - 30 || mins > set + 30) lines.push(`${sun}, so it was dark: the picture is probably black-and-white infrared night vision, unless a porch light keeps it in color.`);
     else if (mins < rise + 20) lines.push(`${sun}, so it was dawn: the picture may be in color or in black-and-white night vision.`);
     else if (mins > set - 20) lines.push(`${sun}, so it was dusk: the picture may be in color or in black-and-white night vision.`);
     else lines.push(`${sun}, so it was daylight and the picture should be in color.`);
@@ -1089,6 +1149,76 @@ function conditions_(takenAt) {
   const depthIn = (Number(w.depth[i]) || 0) * 39.37;
   lines.push(depthIn >= 0.5 ? `About ${Math.round(depthIn)} in of snow on the ground.` : 'No snow on the ground.');
   return lines.join('\n');
+}
+
+/** '2026-12-08T05:20:01' → '5:20 AM' (or '5:20:01 AM' with seconds). */
+function clock_(takenAt, seconds) {
+  const m = /T(\d\d):(\d\d):(\d\d)/.exec(takenAt || '');
+  if (!m) return '';
+  const h = +m[1];
+  return `${(h % 12) || 12}:${m[2]}${seconds ? ':' + m[3] : ''} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** When `t` was, said from the point of view of `ref`: '5:20:01 AM', 'yesterday 4:12 PM', 'Dec 6, 4:12 PM'. */
+function whenSaid_(t, ref, seconds) {
+  const day = x => x.slice(0, 10);
+  if (day(t) === day(ref)) return clock_(t, seconds);
+  const y = new Date(parsePhotoTime_(ref) - 864e5);
+  const yday = Utilities.formatDate(y, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (day(t) === yday) return 'yesterday ' + clock_(t);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[+t.slice(5, 7) - 1]} ${+t.slice(8, 10)}, ${clock_(t)}`;
+}
+
+/**
+ * The check's short memory, kept in two script properties: RECENT_ALERTS (the last 30 alerts checked, whatever
+ * they were) and RECENT_VISITS (the last 10 kept: animals, people, vehicles). Each entry is
+ *   { ch: 3, t: '2026-12-08T05:20:01', o: 'person/vehicle', n: 'Dark pickup truck', s: what Claude saw }
+ */
+function rememberAlert_(visit, outcome, v) {
+  if (!v || !/^(animal|person\/vehicle|dud)$/.test(outcome)) return;
+  const props = PropertiesService.getScriptProperties();
+  const item = { ch: visit.ch, t: visit.frames[0].takenAt, o: outcome,
+    n: outcome === 'dud' ? '' : clip_(v.animal_name, 40), s: clip_(v.seen, 110) };
+  const add = (name, keep) => {
+    const list = JSON.parse(props.getProperty(name) || '[]').filter(a => !(a.ch === item.ch && a.t === item.t));
+    list.push(item);
+    list.sort((a, b) => (a.t < b.t ? -1 : 1));
+    props.setProperty(name, JSON.stringify(list.slice(-keep)));
+  };
+  add('RECENT_ALERTS', 30);
+  if (outcome !== 'dud') add('RECENT_VISITS', 10);
+}
+
+/**
+ * What the cameras saw around one alert, for the prompt: other cameras within 5 minutes (checked, or with motion
+ * not checked yet, from `others`), this camera's last few alerts, and recent visits anywhere. Only what came
+ * before the alert, or within those 5 minutes, so re-checking an old visit gets nothing from later on.
+ * With no visit (the About page) it is written for an alert on the Driveway now.
+ */
+function memory_(visit, others) {
+  const props = PropertiesService.getScriptProperties();
+  const alerts = JSON.parse(props.getProperty('RECENT_ALERTS') || '[]');
+  const kept = JSON.parse(props.getProperty('RECENT_VISITS') || '[]');
+  const ref = visit ? visit.frames[0].takenAt : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss");
+  const ch = visit ? visit.ch : 1, t0 = parsePhotoTime_(ref), NEAR = 5 * 60e3;
+  const ago = a => t0 - parsePhotoTime_(a.t);
+  const said = a => a.o === 'dud' ? `nothing. ${a.s}` : `${a.n || 'a visit'}. ${a.s}`;
+  const out = [];
+
+  const near = alerts.filter(a => !(a.ch === ch && a.t === ref) && a.ch !== ch && Math.abs(ago(a)) <= NEAR);
+  const judged = new Set(near.map(a => a.ch + '|' + a.t));
+  const lines = near.map(a => `- ${cameraName_(a.ch)}, ${whenSaid_(a.t, ref, true)}: ${said(a)}`);
+  (others || []).filter(o => o.ch !== ch && Math.abs(o.frames[0].time - t0) <= NEAR && !judged.has(o.ch + '|' + o.frames[0].takenAt))
+    .forEach(o => lines.push(`- ${cameraName_(o.ch)}, ${whenSaid_(o.frames[0].takenAt, ref, true)}: also had motion (${o.frames.length} pictures), not checked yet.`));
+  if (lines.length) out.push('Other cameras within 5 minutes of this alert:', ...lines);
+
+  const mine = alerts.filter(a => a.ch === ch && ago(a) > 0 && ago(a) <= 12 * 3600e3).slice(-4);
+  if (mine.length) out.push(`Earlier alerts on this camera (${cameraName_(ch)}):`, ...mine.map(a => `- ${whenSaid_(a.t, ref)}: ${said(a)}`));
+
+  const visits = kept.filter(a => ago(a) > NEAR && ago(a) <= 48 * 3600e3).slice(-5);
+  if (visits.length) out.push('Recent visits on any camera (last 2 days):', ...visits.map(a => `- ${cameraName_(a.ch)}, ${whenSaid_(a.t, ref)}: ${a.n}. ${a.s}`));
+  return out.join('\n');
 }
 
 const SUMMARY_DAYS = 100;

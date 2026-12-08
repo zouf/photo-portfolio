@@ -81,6 +81,7 @@ Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reach
 | `LATEST`, `LAST_GOOD`, `FRAME_BYTES`, `SHARED_RECENT` | Each camera's newest pictures for the Latest windows |
 | `LAST_VERDICT` | What the check made of each camera's latest motion |
 | `WEATHER`, `WEATHER_TRIED` | Open-Meteo weather for the cartoon, refreshed every 15 min |
+| `RECENT_ALERTS`, `RECENT_VISITS` | The check's memory: the last 30 alerts checked and the last 10 kept visits |
 | `WEATHER_HOURS` | Fern's weather by the hour (last 4 days and today) with sunrise and sunset, for the prompt; refreshed every 30 min |
 | `JUNK_TRASHED`, `JUNK_CLEAN_DAYS` | How many empty or cut-off uploads `cleanJunk_` moved to the Drive trash; day folders already clean |
 | `REREVIEW`, `REREVIEW_KEYS_<version>` | Progress of a re-check of saved visits |
@@ -102,7 +103,14 @@ A wrong or missing code gets "This link has been turned off" (JSON) or a "needs 
 
 ## The classifier
 
-- `classifierPrompt_()` and `VERDICT_SCHEMA` in Code.gs. Model: `CONFIG.MODEL` (Haiku), 3 frames per visit.
+- `classifierPrompt_()` and `VERDICT_SCHEMA` in Code.gs. Model: `CONFIG.MODEL` (Haiku), up to 8 frames per visit
+  (`FRAMES_PER_VISIT`, spread over the burst, each labeled with its time, fetched together by `photoBlobs_()`).
+- The prompt is in sections: the camera (`CONFIG.CAMERA_NOTES`, one line per camera on what it looks at; edit it when
+  a camera moves), when and the weather, what the cameras saw around this time, how to judge, the answer.
+- **Memory** (`memory_()`, added Dec 8): other cameras' alerts within 5 minutes (checked, or motion not checked yet),
+  this camera's last 4 alerts, and the last 5 kept visits from the past 2 days, from `RECENT_ALERTS`/`RECENT_VISITS`.
+  Haiku is told to use it as background only. Prompted by the Dec 8 5:20 AM pickup: Barn kept it, Driveway called
+  the headlight glare nothing. Headlight glare and moving headlights now count as a car.
 - Each alert's prompt says when it was taken, whether it was dark (so the camera was in black-and-white night vision),
   and that hour's weather: sky, temperature, gusts, whether rain or snow was falling, snow on the ground (`conditions_()`,
   from `WEATHER_HOURS`). Haiku may only call specks rain or snow when the weather says it was falling (added Dec 8, after

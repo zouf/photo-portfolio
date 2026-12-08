@@ -92,6 +92,7 @@ Hosting keeps the 5 newest deploys. HTML is served `no-cache`, so a deploy reach
 | `?k=<code>&data=1` | any viewer | The page's data (JSON). The owner's also has `links` |
 | `?visit=<photo id>` | anyone | One listed visit (share links) |
 | `?k=<owner>&wrong=<ids>&note=` | owner | "Not a visit": marks the visits `wrong`, logs them to the Feedback tab, drops them from the data |
+| `?k=<owner>&addviewer=<name>` | owner | Makes that person a private link (a random code saved in `VIEWERS`); a name already there gets its link back |
 | `?k=<owner>&rereview=1` | viewers | Re-check saved visits for ~4 minutes, then publish |
 | `?k=<code>&publish=1` | viewers | Share and rebuild the data now |
 | `?k=<code>` | viewers | A link to the page |

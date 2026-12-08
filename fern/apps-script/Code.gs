@@ -882,6 +882,7 @@ function doGet(e) {
   }
   if (p.data) return dataResponse_(k);
   if (p.wrong) return wrongResponse_(k, String(p.wrong), String(p.note || ''));
+  if (p.addviewer) return addViewerResponse_(k, String(p.addviewer));
   if (p.rereview) { // the re-check of saved visits, by hand: as much as fits in about 4 minutes, then publish
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(30e3)) return ContentService.createTextOutput('busy');
@@ -908,6 +909,30 @@ function doGet(e) {
  * The owner's "Not a visit" button: takes the visits (comma-separated photo ids, an event's visits) off the
  * page and logs each to the Feedback tab, a set of the classifier's mistakes to test a new prompt against.
  */
+/**
+ * Owner only: gives a person their own private link (?k=<owner>&addviewer=Kate). Makes a random code and saves it in
+ * the VIEWERS script property; a name already there gets its existing link back. Delete the line in VIEWERS
+ * (Project Settings > Script properties) to turn that person's link off.
+ */
+function addViewerResponse_(k, name) {
+  const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  if (viewer_(k) !== CONFIG.OWNER) return out({ error: 'Only the owner can do that.' });
+  name = name.replace(/[^\w .'-]/g, '').trim().slice(0, 40);
+  if (!name) return out({ error: 'No name given.' });
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30e3)) return out({ error: 'Busy, try again.' });
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const all = JSON.parse(props.getProperty('VIEWERS') || '{}');
+    if (!all[name]) {
+      all[name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 24);
+      props.setProperty('VIEWERS', JSON.stringify(all));
+      VIEWERS_ = null;
+    }
+    return out({ name, link: SITE_URL + '/#k=' + all[name] });
+  } finally { lock.releaseLock(); }
+}
+
 function wrongResponse_(k, idList, note) {
   const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
   if (viewer_(k) !== CONFIG.OWNER) return out({ error: 'Only the owner can do that.' });

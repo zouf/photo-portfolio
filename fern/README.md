@@ -26,7 +26,7 @@ Recorder (NVR) ──SFTP──▶ fern-sftp (GCE VM) ──rclone move, every m
 | The page | `public/fern/index.html` in this repo (one file: HTML, CSS, JS). Served by the Astro build, Firebase project `photo-portfolio-88316` |
 | Server (checker, Claude call, data) | `fern/apps-script/Code.gs`, pushed with clasp. Script ID in `fern/.clasp.json` |
 | Web app address | `https://script.google.com/macros/s/AKfycbxjQr69fVUzga3ChN2G7yvcmzzFeYbMgPNbL2wzamqOzEGKKED8JqIj_mcQnDxLCWSd/exec` (deployment kept fixed with `clasp deploy -i`) |
-| Upload server | GCE VM `fern-sftp` (project `zouf-dev`, zone `us-east1-b`, Debian 12, 60 GB disk). The NVR sends snapshots by SFTP to `/srv/nvr/upload`; the `fern-push.timer` runs `/usr/local/bin/fern-push` (a copy is in `fern/server/`) every minute, which deletes empty and cut-off files and `rclone move`s the rest to Drive `Fern Cameras` |
+| Upload server | GCE VM `fern-sftp` (project `zouf-dev`, zone `us-east1-b`, Debian 12, 60 GB disk). The NVR sends snapshots by SFTP to `/srv/nvr/upload`; the `fern-push.timer` runs `/usr/local/bin/fern-push` every minute, which `rclone move`s them to Drive `Fern Cameras` (4 at a time, `drive.file` scope). The VM is defined by its startup script, which rewrites `fern-push` on every boot, so changes go in systemd drop-ins: `fern-push.service.d/drop-junk.conf` (copy in `fern/server/`) deletes empty and cut-off files first |
 | Data | Google Sheet "Animals at Fern – data" in the owner's Drive (its ID is the `SHEET_ID` script property) |
 | Photos | Drive folder `CONFIG.CAMERA_FOLDER_ID` (owner-only; photos of listed visits are shared "anyone with the link") |
 | Secrets and state | Apps Script > Project Settings > Script properties (below). Nothing secret is in this repo |
@@ -139,7 +139,7 @@ The page shows the last data it got (`localStorage` `fern-data`) at once, then r
 - Empty and cut-off uploads (under 100 KB) can't be checked, so `cleanJunk_` moves them to the Drive trash, up to
   1,000 a run, once the check is past them. Dud visits' pictures are trashed when they're checked. Drive empties its
   trash after 30 days.
-- **Where uploads get slow:** Drive accepts roughly 2 new files a second, so the VM's queue grows whenever the
+- **Where uploads get slow:** Drive takes about 3 s to accept each file, so 4 transfers move about 1.2 pictures a second (the VM's CPU sits idle), so the VM's queue grows whenever the
   cameras make more than that (5 cameras at 1 snapshot a second on a windy night made it a day late on Dec 7).
   Keep the NVR's snapshot interval at 3 s (Camera > Encode > Snapshot, quality 3) and motion detection masked
   (Alarm > Video Detection > Motion Detection > Area: trees and shrubs cleared, sensitivity ~40, threshold 6-12).
